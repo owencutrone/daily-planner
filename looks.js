@@ -16,11 +16,14 @@ const P={
 const ACC=['#2563eb','#f97316','#10b981','#ec4899','#8b5cf6','#22d3ee','#ef4444','#eab308'];
 const FONTS={system:['System','system-ui,sans-serif'],round:['Rounded','ui-rounded,"SF Pro Rounded",system-ui,sans-serif'],serif:['Serif','Georgia,"Times New Roman",serif'],mono:['Mono','ui-monospace,Menlo,monospace']};
 const CARDS={flat:['Flat','none','1px solid transparent','10px'],soft:['Soft shadow','0 4px 14px rgba(0,0,0,.12)','1px solid transparent','16px'],line:['Outlined','none','1.5px solid var(--line)','10px'],pill:['Round','0 2px 8px rgba(0,0,0,.08)','1px solid transparent','24px']};
-const def={theme:'dopa',mode:'dark',accent:null,font:'round',card:'soft'};
+const def={shuffle:true,theme:'dopa',mode:'dark',accent:null,font:'round',card:'soft'};
+const POOL=['dopa','lime','volt','solar'];
+let pick=null;
+(function(){const s=Store.get('looks',{});if(s.shuffle===false)return;const last=s.last;const c=POOL.filter(k=>k!==last);pick=c[Math.floor(Math.random()*c.length)];Store.set('looks',{...s,last:pick})})();
 const st=document.createElement('style');st.id='looks-css';document.head.append(st);
 const mq=matchMedia('(prefers-color-scheme: dark)');
 function apply(){
-  const s={...def,...Store.get('looks',{})},p=P[s.theme]||P.classic;
+  const s={...def,...Store.get('looks',{})};if(s.shuffle&&pick){s.theme=pick;s.accent=null}const p=P[s.theme]||P.classic;
   const dark=s.mode==='dark'||(s.mode==='auto'&&mq.matches),c=dark?p.d:p.l,ac=s.accent||p.a,ac2=s.accent?s.accent:p.b,cd=CARDS[s.card]||CARDS.soft;
   st.textContent=`:root{--bg:${c.bg};--card:${c.card};--text:${c.text};--mute:${c.mute};--line:${c.line};--ac:${ac};--ac2:${ac2};--on:${p.o||'#fff'};color-scheme:${dark?'dark':'light'}}
 body{background:var(--bg);color:var(--text);font-family:${(FONTS[s.font]||FONTS.system)[1]}}
@@ -63,16 +66,17 @@ apply();mq.addEventListener&&mq.addEventListener('change',apply);
 Planner.register({id:'looks',label:'Looks',render(el){
   const set=(k,v)=>{const s={...Store.get('looks',{})};s[k]=v;if(k==='theme')s.accent=null;Store.set('looks',s);apply();draw()};
   function draw(){
-    const s={...def,...Store.get('looks',{})},ac=s.accent||(P[s.theme]||P.classic).a;
+    const s={...def,...Store.get('looks',{})};if(s.shuffle&&pick){s.theme=pick;s.accent=null}const ac=s.accent||(P[s.theme]||P.classic).a;
     const chips=(key,obj)=>Object.entries(obj).map(([k,v])=>`<button class="looks-chip ${s[key]===k?'on':''}" data-k="${key}" data-v="${k}">${Array.isArray(v)?v[0]:v}</button>`).join('');
-    el.innerHTML=`<h2>Theme</h2><div>${Object.entries(P).map(([k,p])=>`<button class="looks-pre ${s.theme===k?'on':''}" data-k="theme" data-v="${k}"><i><u style="background:${p.l.bg}"></u><u style="background:${p.d.bg}"></u><u style="background:${p.a}"></u></i><b>${p.n}</b></button>`).join('')}</div>
+    el.innerHTML=`<h2>Surprise me</h2><div><button class="looks-chip ${s.shuffle?'on':''}" data-shuf="1">🎲 New look every time I open the app: ${s.shuffle?'ON':'OFF'}</button></div><h2>Theme</h2><div>${Object.entries(P).map(([k,p])=>`<button class="looks-pre ${s.theme===k?'on':''}" data-k="theme" data-v="${k}"><i><u style="background:${p.l.bg}"></u><u style="background:${p.d.bg}"></u><u style="background:${p.a}"></u></i><b>${p.n}</b></button>`).join('')}</div>
     <h2>Light or dark</h2><div>${chips('mode',{auto:'Auto',light:'☀️ Light',dark:'🌙 Dark'})}</div>
     <h2>Accent color</h2><div>${ACC.map(a=>`<button class="looks-sw ${ac===a?'on':''}" style="background:${a}" data-k="accent" data-v="${a}"></button>`).join(' ')}</div>
     <h2>Font</h2><div>${chips('font',FONTS)}</div>
     <h2>Cards</h2><div>${chips('card',CARDS)}</div>
     <p class="d" style="margin-top:20px"><button class="looks-chip" data-reset="1">Reset to default</button></p>`;
-    el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>set(b.dataset.k,b.dataset.v));
-    el.querySelector('[data-reset]').onclick=()=>{Store.set('looks',{});apply();draw()};
+    el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{if(b.dataset.k==='theme'||b.dataset.k==='accent'){const s=Store.get('looks',{});if(s.shuffle!==false){s.shuffle=false;Store.set('looks',s)}}set(b.dataset.k,b.dataset.v)});
+    el.querySelector('[data-shuf]').onclick=()=>{const s=Store.get('looks',{});s.shuffle=s.shuffle===false;Store.set('looks',s);if(s.shuffle&&!pick)pick=POOL[Math.floor(Math.random()*POOL.length)];apply();draw()};
+    el.querySelector('[data-reset]').onclick=()=>{Store.set('looks',{shuffle:false});apply();draw()};
   }
   draw();
 }});
