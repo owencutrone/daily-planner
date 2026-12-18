@@ -31,19 +31,13 @@ header{background:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--on);b
 h1{font-size:24px;letter-spacing:-.5px}
 button,.ev-c1.today{background:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--on);font-weight:600}
 button:active{transform:scale(.96)}
-nav{background:var(--card);border-top-color:var(--line)}
-nav{box-shadow:0 -4px 18px rgba(0,0,0,.08)}nav button{background:none;color:var(--mute);font-weight:500}nav button.on{color:var(--ac)}
+#menu{background:var(--card);border-color:var(--line)}#menu button{background:none;color:var(--text);border-bottom-color:var(--line)}#menu button.on{color:var(--ac)}
 li,.ccard,.wdraft,.ev-c1{background:var(--card);color:var(--text);border-radius:${cd[3]};box-shadow:${cd[1]};border:${cd[2]}}
 .ccard li{background:var(--bg);box-shadow:none}
 input,select{background:var(--card);color:var(--text);border-color:var(--line)}
 h2,.d,.ev-w{color:var(--mute)}
 li button.x{background:none!important;color:#e5484d}
 body{background-image:radial-gradient(500px 300px at 100% 0,color-mix(in srgb,var(--ac) 22%,transparent),transparent),radial-gradient(500px 360px at 0 100%,color-mix(in srgb,var(--ac2) 18%,transparent),transparent);background-attachment:fixed;min-height:100vh}
-nav{left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 8px);border:1px solid var(--line);border-radius:26px;padding:6px;gap:4px;overflow-x:auto;scrollbar-width:none;box-shadow:0 10px 30px rgba(0,0,0,.35)}
-nav::-webkit-scrollbar{display:none}
-nav button{flex:0 0 auto;padding:10px 12px;border-radius:20px;font-size:13px;white-space:nowrap}
-nav button.on{background-image:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--on);box-shadow:0 4px 14px color-mix(in srgb,var(--ac) 55%,transparent)}
-main{padding-bottom:110px}
 li{padding:14px;position:relative;overflow:hidden;background-image:linear-gradient(90deg,color-mix(in srgb,var(--ac) 14%,transparent),transparent 55%)}
 li.done{opacity:.55}li:not(.done){box-shadow:0 0 0 1px color-mix(in srgb,var(--ac) 35%,transparent),0 6px 22px color-mix(in srgb,var(--ac) 18%,transparent)}
 input[type=checkbox]{appearance:none;-webkit-appearance:none;width:26px;height:26px;border-radius:50%;border:2.5px solid var(--ac);background:transparent;flex:none;transition:.15s}
