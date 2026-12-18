@@ -15,7 +15,7 @@ Planner.register({
     const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
     const setTxt=s=>s.reps+'×'+(s.weight||'BW');
     const wTxt=w=>w.exercises.map(e=>esc(e.name)+': '+e.sets.map(setTxt).join(', ')).join('<br>');
-    el.innerHTML=`<form class="wk">
+    el.innerHTML=`<div class="wci"></div><form class="wk">
       <input type="date" class="wdate" value="${today()}">
       <label class="wplan"><input type="checkbox" class="wplanned"> Plan for later</label>
       <input class="grow wname" list="wnames" placeholder="Exercise (e.g. Squat)">
@@ -64,6 +64,17 @@ Planner.register({
       list.push({id:Date.now(),date:q('.wdate').value||today(),planned:q('.wplanned').checked,exercises:draft});
       save();draft=[];q('.wname').value='';q('.wwt').value='';q('.wplanned').checked=false;draw()};
     q('form').onsubmit=e=>e.preventDefault();
+    // Simple "I worked out" check-in, saved under its own key 'workoutdays' (list of YYYY-MM-DD)
+    const ci=q('.wci');
+    ci.innerHTML=`<button type="button" class="grow wbig" style="width:100%;padding:22px;font-size:22px;border-radius:18px"></button>
+      <div class="d" style="margin:8px 2px 14px">Missed a day? <input type="date" class="wpast" style="padding:6px"> <button type="button" class="wpastb" style="padding:8px 12px">Toggle</button></div>`;
+    const days=()=>Store.get('workoutdays',[]);
+    const flip=k=>{const a=days();Store.set('workoutdays',a.includes(k)?a.filter(x=>x!==k):[...a,k].sort());drawCi()};
+    const drawCi=()=>{const on=days().includes(today());const b=ci.querySelector('.wbig');
+      b.textContent=on?'✓ Worked out today (tap to undo)':'I worked out today';b.style.opacity=on?.6:1};
+    ci.querySelector('.wbig').onclick=()=>flip(today());
+    ci.querySelector('.wpastb').onclick=()=>{const v=ci.querySelector('.wpast').value;if(v)flip(v)};
+    drawCi();
     draw();
   }
 });
