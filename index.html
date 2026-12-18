@@ -11,30 +11,32 @@
 body{font-family:system-ui,sans-serif;margin:0;background:#f4f6fb;color:#1a1a1a}
 header{background:#2563eb;color:#fff;padding:env(safe-area-inset-top) 16px 12px;padding-top:calc(env(safe-area-inset-top) + 12px)}
 h1{margin:0;font-size:20px}
-main{max-width:600px;margin:0 auto;padding:12px}
+main{max-width:600px;margin:0 auto;padding:12px 12px 80px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #dde;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:#667;border-radius:0;padding:14px 4px;font-size:13px}
+nav button.on{color:#2563eb;font-weight:600}
+.empty{color:#888;text-align:center;margin-top:40px}
+.grow{flex:1 1 100%}
 form{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 input,button,select{font-size:16px;padding:10px;border-radius:8px;border:1px solid #ccd}
-#title{flex:1 1 100%}
-#due{flex:1}
 button{background:#2563eb;color:#fff;border:0}
 ul{list-style:none;padding:0;margin:0}
 li{background:#fff;border-radius:10px;padding:12px;margin-bottom:8px;display:flex;align-items:center;gap:10px}
 li.done .t{text-decoration:line-through;color:#888}
 li.over .d{color:#c0392b}
 .t{flex:1}.d{font-size:13px;color:#666}
-li button{background:none;color:#c0392b;padding:4px 8px}
+li button.x{background:none;color:#c0392b;padding:4px 8px}
 input[type=checkbox]{width:22px;height:22px}
 h2{font-size:14px;color:#556;text-transform:uppercase;margin:16px 0 6px}
 </style></head><body>
 <header><h1>Daily Planner</h1></header>
-<main>
-<form id="f">
-<input id="title" placeholder="Add a task or assignment" required>
-<input id="due" type="datetime-local">
-<button>Add</button>
-</form>
-<h2>To do</h2><ul id="todo"></ul>
-<h2>Done</h2><ul id="done"></ul>
-</main>
+<main id="view"></main>
+<nav id="tabs"></nav>
+<script src="store.js"></script>
+<script src="tasks.js"></script>
+<script src="events.js"></script>
+<script src="workouts.js"></script>
+<script src="classes.js"></script>
+<script src="reminders.js"></script>
 <script src="app.js"></script>
 </body></html>
