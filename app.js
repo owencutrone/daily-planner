@@ -15,7 +15,7 @@ function show(id){
   const f=Planner.features.find(f=>f.id===id)||Planner.features[0];
   [...menu.children].forEach(b=>b.classList.toggle('on',b.dataset.id===f.id));
   ttl.textContent=f.label;
-  view.innerHTML='';f.render(view);location.hash=f.id;scrollTo(0,0);
+  view.innerHTML='';f.render(view);window.Backup&&Backup.nudge(view);location.hash=f.id;scrollTo(0,0);
 }
 Planner.features.forEach(f=>{
   const [ic,c]=ICONS[f.id]||['✨','#9aa0ff'];
