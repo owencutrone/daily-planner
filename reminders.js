@@ -95,6 +95,11 @@ Planner.register({
     else status='Notifications are off.';
     el.innerHTML=`<div class="ccard"><div class="chead">Notifications</div><p class="d rs"></p>
       <button class="rb">Enable notifications</button>
+      <div class="tst" style="margin:10px 0;padding:10px;border:1px solid currentColor;border-radius:12px"><b>Test notifications</b>
+        <p class="d ts1"></p><p class="d ts2"></p>
+        <button class="tn" style="width:100%;margin:6px 0;padding:12px;font-size:16px">Send test notification</button>
+        <button class="tl" style="width:100%;padding:12px;font-size:16px">Test in 10 seconds</button>
+        <p class="d tr"></p></div>
       <p class="d" style="margin-top:12px">Automatic reminders for everything with a date:</p>
       ${AUTO.map(d=>`<label style="display:flex;justify-content:space-between;margin:6px 0"><span>${ALBL[d]}</span><input type="checkbox" class="ra" data-d="${d}"${s.auto[d]?' checked':''}></label>`).join('')}
       <label style="display:flex;justify-content:space-between;margin:10px 0 4px"><span>Daily workout check-in</span><input type="checkbox" class="rwk"></label>
@@ -111,6 +116,18 @@ Planner.register({
       if(Notification.permission==='granted')notify('Daily Planner','Notifications are on.');
       Planner.features.find(f=>f.id==='reminders').render(el);
     };
+    q('.ts1').textContent=perm==='granted'?'✅ Permission: allowed.':perm==='denied'?'⛔ Permission: blocked. Fix it in iPhone Settings › Notifications › Daily Planner (turn Allow Notifications on).':perm==='unsupported'?'⚠️ Notifications aren’t available in this browser view.':'Permission: not asked yet. Tap a test button and allow it when iPhone asks.';
+    q('.ts2').textContent=standalone()?'✅ Running from the Home Screen icon.':'⚠️ Not running from the Home Screen icon. iPhone only allows notifications there (iOS 16.4+): Share › Add to Home Screen, then open it from the icon.';
+    const runTest=async delay=>{
+      if(!supported()){q('.tr').textContent='Notifications aren’t supported here.';return}
+      if(Notification.permission==='default')await Notification.requestPermission();
+      if(Notification.permission!=='granted'){q('.tr').textContent='Not allowed yet, so nothing was sent. See the status above.';Planner.features.find(f=>f.id==='reminders').render(el);return}
+      const fire=()=>notify('Test notification','It works! Sent at '+new Date().toLocaleTimeString());
+      if(!delay){await fire();q('.tr').textContent='Sent. If you saw nothing, check Focus/Do Not Disturb.';return}
+      q('.tr').textContent='Sending in '+delay+' seconds. Lock your phone or switch apps now.';
+      setTimeout(()=>{fire();q('.tr').textContent='Sent (if the app was suspended it may arrive late or not at all, which is a free-app limit).'},delay*1000);
+    };
+    q('.tn').onclick=()=>runTest(0);q('.tl').onclick=()=>runTest(10);
     const wk0=Object.assign({on:true,time:'08:00'},s.wk);q('.rwk').checked=wk0.on;q('.rwt').value=wk0.time;
     const sv=()=>{const t=load();t.wk={on:q('.rwk').checked,time:q('.rwt').value||'08:00'};t.wkFired=null;save(t)};
     q('.rwk').onchange=sv;q('.rwt').onchange=sv;
