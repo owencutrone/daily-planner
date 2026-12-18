@@ -44,6 +44,13 @@ function check(){
   banner();
   if(!supported()||Notification.permission!=='granted')return;
   const s=load(),now=Date.now();let changed=false;
+  // Daily workout check-in reminder (default 8:00, once a day, skipped if already answered today)
+  const wk=Object.assign({on:true,time:'08:00'},s.wk),nd=new Date(),tk=nd.getFullYear()+'-'+String(nd.getMonth()+1).padStart(2,'0')+'-'+String(nd.getDate()).padStart(2,'0');
+  const [wh,wm]=wk.time.split(':').map(Number);
+  if(wk.on&&s.wkFired!==tk&&nd.getHours()*60+nd.getMinutes()>=wh*60+wm){
+    s.wkFired=tk;changed=true;
+    if(!Store.get('workoutdays',[]).includes(tk)&&!Store.get('workoutno',[]).includes(tk))notify('Workout check-in','Time to check in on your workout: did you work out today?');
+  }
   all().forEach(i=>{
     const due=new Date(i.due).getTime();
     // Automatic reminders: 7, 3 and 1 day before. Each fires once; if several are already
@@ -90,6 +97,8 @@ Planner.register({
       <button class="rb">Enable notifications</button>
       <p class="d" style="margin-top:12px">Automatic reminders for everything with a date:</p>
       ${AUTO.map(d=>`<label style="display:flex;justify-content:space-between;margin:6px 0"><span>${ALBL[d]}</span><input type="checkbox" class="ra" data-d="${d}"${s.auto[d]?' checked':''}></label>`).join('')}
+      <label style="display:flex;justify-content:space-between;margin:10px 0 4px"><span>Daily workout check-in</span><input type="checkbox" class="rwk"></label>
+      <label style="display:flex;justify-content:space-between;align-items:center"><span>Morning time</span><input type="time" class="rwt"></label><p class="d">The check-in nudge appears when you open the app after that time; there is no exact-time push if it is fully closed.</p>
       <p class="d" style="margin-top:12px">Extra reminder for each item (change per item below):</p></p><select class="rl">${opts(s.lead)}</select>
       <p class="d" style="margin-top:12px"><b>Please note:</b> this is a free app with no server, so reminders only fire while the app is open or has been used recently in the background. If you fully close it (swipe it away), your iPhone won’t get a reminder at the exact time. Open the app now and then, or use the Reminders/Calendar apps for must-not-miss alerts.</p></div>
       <h2>Coming up</h2><ul class="rul"></ul>`;
@@ -102,6 +111,9 @@ Planner.register({
       if(Notification.permission==='granted')notify('Daily Planner','Notifications are on.');
       Planner.features.find(f=>f.id==='reminders').render(el);
     };
+    const wk0=Object.assign({on:true,time:'08:00'},s.wk);q('.rwk').checked=wk0.on;q('.rwt').value=wk0.time;
+    const sv=()=>{const t=load();t.wk={on:q('.rwk').checked,time:q('.rwt').value||'08:00'};t.wkFired=null;save(t)};
+    q('.rwk').onchange=sv;q('.rwt').onchange=sv;
     el.querySelectorAll('.ra').forEach(c=>c.onchange=()=>{const t=load();t.auto[c.dataset.d]=c.checked;save(t)});
     q('.rl').onchange=e=>{const t=load();t.lead=+e.target.value;save(t);draw()};
     const draw=()=>{

@@ -96,7 +96,7 @@ Planner.register({
       det.innerHTML=`<h3>${fmt(cur,{weekday:'long',month:'long',day:'numeric',year:'numeric'})}</h3>
         <button class="cal-wk${won?' on':''}">${won?'✓ Worked out (tap to undo)':'I worked out'}</button>
         <div class="cal-open"><button data-o="week">Open week</button><button data-o="day">Open day</button></div>
-        <h2>On this day</h2>`+(itemsOf(sel).length?`<ul>${itemsOf(sel).map(i=>`<li><div class="t"><div class="k">${i.kind}</div>${esc(i.t)}<div class="d">${esc(i.s)}</div></div></li>`).join('')}</ul>`:'<p class="d">Nothing scheduled.</p>');
+        <h2>On this day</h2>${won&&window.WorkoutInfo?WorkoutInfo.html(sel):''}`+(itemsOf(sel).length?`<ul>${itemsOf(sel).map(i=>`<li><div class="t"><div class="k">${i.kind}</div>${esc(i.t)}<div class="d">${esc(i.s)}</div></div></li>`).join('')}</ul>`:'<p class="d">Nothing scheduled.</p>');
       det.querySelector('.cal-wk').onclick=()=>toggle(sel);
       det.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>setMode(b.dataset.o));
     }
@@ -106,7 +106,7 @@ Planner.register({
       let h='';
       for(let i=0;i<7;i++){
         const d=new Date(s.getFullYear(),s.getMonth(),s.getDate()+i),k=key(d),won=set.has(k);
-        h+=`<div class="cal-wd${k===todayK?' today':''}"><div class="cal-wh"><button class="nm" data-d="${k}">${fmt(d,{weekday:'long',month:'short',day:'numeric'})}</button><button class="cal-wo${won?' on':''}" data-w="${k}">${won?'✓ Worked out':'Workout'}</button></div>${itemRows(k,true)}</div>`;
+        h+=`<div class="cal-wd${k===todayK?' today':''}"><div class="cal-wh"><button class="nm" data-d="${k}">${fmt(d,{weekday:'long',month:'short',day:'numeric'})}</button><button class="cal-wo${won?' on':''}" data-w="${k}">${won?'✓ Worked out':'Workout'}</button></div>${won&&window.WorkoutInfo?WorkoutInfo.html(k):''}${itemRows(k,true)}</div>`;
       }
       body.innerHTML=h;
       body.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>setMode('day',parse(b.dataset.d)));

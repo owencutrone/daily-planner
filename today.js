@@ -14,14 +14,14 @@ Planner.register({
     // Events: read saved events directly so ones earlier today still show
     const events=Store.get('events',[]).filter(e=>e.date===todayKey).sort((a,b)=>(a.start||'')<(b.start||'')?-1:1)
       .map(e=>({text:e.title,sub:e.start?time(e.date+'T'+e.start):'All day'}));
-    const workouts=items('workouts').filter(w=>w.due.slice(0,10)===todayKey).map(w=>({text:w.title.replace(/^Workout: /,''),sub:'Planned'}));
+    const workouts=[];
     const soon=new Date(now);soon.setDate(soon.getDate()+7);
     const work=items('classes').filter(a=>{const d=new Date(a.due);return d<=soon}).sort((a,b)=>a.due<b.due?-1:1)
       .map(a=>({text:a.title,sub:Planner.fmt(a.due).replace(/, \d+:\d\d.*$/,''),bad:key(new Date(a.due))<todayKey}));
     const sec=(name,list,none)=>`<h2>${name}</h2>`+(list.length?`<ul>${list.map(i=>`<li class="${i.bad?'over':''}"><div class="t">${esc(i.text)}</div><div class="d">${esc(i.sub)}</div></li>`).join('')}</ul>`:`<p class="td-none">${none}</p>`);
     el.innerHTML=`<div class="td-date"><b>${now.toLocaleDateString([],{weekday:'long'})}</b><span>${now.toLocaleDateString([],{month:'long',day:'numeric',year:'numeric'})}</span></div>`
       +sec('Tasks due',tasks,'Nothing due today.')+sec('Events today',events,'No events today.')
-      +sec('Workout',workouts,'No workout planned.')+sec('Assignments due soon',work,'Nothing due in the next 7 days.');
+      +sec('Assignments due soon',work,'Nothing due in the next 7 days.');
     if(!document.getElementById('td-style')){
       const s=document.createElement('style');s.id='td-style';
       s.textContent='.td-date{background:#fff;border-radius:12px;padding:14px;display:flex;flex-direction:column}.td-date b{font-size:22px}.td-date span{color:#667;font-size:14px}.td-none{color:#888;font-size:14px;margin:4px 2px}';
