@@ -1,0 +1,56 @@
+// Looks tab: theme presets, accent, dark/light, font, card style. Saved via Store('looks').
+(function(){
+const P={
+ classic:{n:'Classic',a:'#2563eb',l:{bg:'#f4f6fb',card:'#fff',text:'#1a1a1a',mute:'#667',line:'#dde'},d:{bg:'#0f1218',card:'#1b2029',text:'#eef1f6',mute:'#98a2b3',line:'#2a3140'}},
+ sunset:{n:'Sunset',a:'#f97316',l:{bg:'#fff5ec',card:'#fff',text:'#3b1f12',mute:'#9a6b55',line:'#f6dcc8'},d:{bg:'#1e1014',card:'#2d1a1f',text:'#ffeede',mute:'#c9998a',line:'#46272e'}},
+ mint:{n:'Fresh Mint',a:'#10b981',l:{bg:'#eefaf5',card:'#fff',text:'#10261e',mute:'#5f8576',line:'#cfeadf'},d:{bg:'#0b1814',card:'#14261f',text:'#e6fbf2',mute:'#86b3a3',line:'#1f3a30'}},
+ rose:{n:'Rose',a:'#ec4899',l:{bg:'#fff0f6',card:'#fff',text:'#3a1226',mute:'#9a5c78',line:'#f7d3e4'},d:{bg:'#190b12',card:'#2a1520',text:'#ffe8f2',mute:'#c58aa6',line:'#43202f'}},
+ night:{n:'Night Moon',a:'#8b5cf6',l:{bg:'#f3f0ff',card:'#fff',text:'#1d1640',mute:'#756da3',line:'#dcd5f7'},d:{bg:'#0b0a1a',card:'#17142e',text:'#ece9ff',mute:'#9a94c9',line:'#2a2550'}},
+ neon:{n:'Neon',a:'#22d3ee',l:{bg:'#eafcff',card:'#fff',text:'#06222a',mute:'#4f808c',line:'#c2eef6'},d:{bg:'#05060a',card:'#0e1118',text:'#e8fbff',mute:'#7fb4c0',line:'#1a2a33'}}
+};
+const ACC=['#2563eb','#f97316','#10b981','#ec4899','#8b5cf6','#22d3ee','#ef4444','#eab308'];
+const FONTS={system:['System','system-ui,sans-serif'],round:['Rounded','ui-rounded,"SF Pro Rounded",system-ui,sans-serif'],serif:['Serif','Georgia,"Times New Roman",serif'],mono:['Mono','ui-monospace,Menlo,monospace']};
+const CARDS={flat:['Flat','none','1px solid transparent','10px'],soft:['Soft shadow','0 4px 14px rgba(0,0,0,.12)','1px solid transparent','16px'],line:['Outlined','none','1.5px solid var(--line)','10px'],pill:['Round','0 2px 8px rgba(0,0,0,.08)','1px solid transparent','24px']};
+const def={theme:'classic',mode:'auto',accent:null,font:'system',card:'soft'};
+const st=document.createElement('style');st.id='looks-css';document.head.append(st);
+const mq=matchMedia('(prefers-color-scheme: dark)');
+function apply(){
+  const s={...def,...Store.get('looks',{})},p=P[s.theme]||P.classic;
+  const dark=s.mode==='dark'||(s.mode==='auto'&&mq.matches),c=dark?p.d:p.l,ac=s.accent||p.a,cd=CARDS[s.card]||CARDS.soft;
+  st.textContent=`:root{--bg:${c.bg};--card:${c.card};--text:${c.text};--mute:${c.mute};--line:${c.line};--ac:${ac};color-scheme:${dark?'dark':'light'}}
+body{background:var(--bg);color:var(--text);font-family:${(FONTS[s.font]||FONTS.system)[1]}}
+header,button,.ev-c1.today{background:var(--ac);color:#fff}
+nav{background:var(--card);border-top-color:var(--line)}
+nav button{background:none;color:var(--mute)}nav button.on{color:var(--ac)}
+li,.ccard,.wdraft,.ev-c1{background:var(--card);color:var(--text);border-radius:${cd[3]};box-shadow:${cd[1]};border:${cd[2]}}
+.ccard li{background:var(--bg);box-shadow:none}
+.ev-c1.today{background:var(--ac);color:#fff}
+input,select{background:var(--card);color:var(--text);border-color:var(--line)}
+h2,.d,.ev-w{color:var(--mute)}
+li button.x{background:none;color:#e5484d}
+.looks-sw{width:44px;height:44px;border-radius:50%;padding:0;border:3px solid transparent}
+.looks-sw.on{border-color:var(--text)}
+.looks-chip{background:var(--card);color:var(--text);border:2px solid var(--line);margin:0 6px 6px 0}
+.looks-chip.on{border-color:var(--ac);color:var(--ac);font-weight:600}
+.looks-pre{display:inline-block;width:calc(50% - 6px);margin:0 6px 8px 0;padding:0;background:none;color:var(--text);text-align:left;border:2px solid var(--line);border-radius:14px;overflow:hidden}
+.looks-pre.on{border-color:var(--ac)}.looks-pre b{display:block;padding:6px 10px;font-size:14px}.looks-pre i{display:flex;height:34px}.looks-pre i u{flex:1}`;
+  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=ac;
+}
+apply();mq.addEventListener&&mq.addEventListener('change',apply);
+Planner.register({id:'looks',label:'Looks',render(el){
+  const set=(k,v)=>{const s={...Store.get('looks',{})};s[k]=v;if(k==='theme')s.accent=null;Store.set('looks',s);apply();draw()};
+  function draw(){
+    const s={...def,...Store.get('looks',{})},ac=s.accent||(P[s.theme]||P.classic).a;
+    const chips=(key,obj)=>Object.entries(obj).map(([k,v])=>`<button class="looks-chip ${s[key]===k?'on':''}" data-k="${key}" data-v="${k}">${Array.isArray(v)?v[0]:v}</button>`).join('');
+    el.innerHTML=`<h2>Theme</h2><div>${Object.entries(P).map(([k,p])=>`<button class="looks-pre ${s.theme===k?'on':''}" data-k="theme" data-v="${k}"><i><u style="background:${p.l.bg}"></u><u style="background:${p.d.bg}"></u><u style="background:${p.a}"></u></i><b>${p.n}</b></button>`).join('')}</div>
+    <h2>Light or dark</h2><div>${chips('mode',{auto:'Auto',light:'☀️ Light',dark:'🌙 Dark'})}</div>
+    <h2>Accent color</h2><div>${ACC.map(a=>`<button class="looks-sw ${ac===a?'on':''}" style="background:${a}" data-k="accent" data-v="${a}"></button>`).join(' ')}</div>
+    <h2>Font</h2><div>${chips('font',FONTS)}</div>
+    <h2>Cards</h2><div>${chips('card',CARDS)}</div>
+    <p class="d" style="margin-top:20px"><button class="looks-chip" data-reset="1">Reset to default</button></p>`;
+    el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>set(b.dataset.k,b.dataset.v));
+    el.querySelector('[data-reset]').onclick=()=>{Store.set('looks',{});apply();draw()};
+  }
+  draw();
+}});
+})();
