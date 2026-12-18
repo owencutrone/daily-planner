@@ -11,10 +11,37 @@ const parse=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const yes=()=>Store.get('workoutdays',[]),no=()=>Store.get('workoutno',[]),info=()=>Store.get('workoutinfo',{});
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-function streak(set,todayK){
+// Forgiving streak: a single missed day is bridged automatically (one free rest day per 7 days).
+function streakInfo(set,todayK){
   let d=parse(todayK);if(!set.has(todayK))d.setDate(d.getDate()-1);
-  let n=0;while(set.has(key(d))){n++;d.setDate(d.getDate()-1)}return n;
+  let n=0,frozen=0,since=99;
+  for(let i=0;i<1500;i++){
+    const prev=new Date(d);prev.setDate(prev.getDate()-1);
+    if(set.has(key(d))){n++;since++;d=prev}
+    else if(n>0&&since>=7&&set.has(key(prev))){frozen++;since=0;d=prev}
+    else break;
+  }
+  return {n,frozen};
 }
+const streak=(set,todayK)=>streakInfo(set,todayK).n;
+const weekCount=(set,todayK)=>{const t=parse(todayK),m=new Date(t);m.setDate(t.getDate()-((t.getDay()+6)%7));
+  let c=0;for(let i=0;i<7;i++){const d=new Date(m);d.setDate(m.getDate()+i);if(set.has(key(d)))c++}return c};
+const goal=()=>Math.min(7,Math.max(1,Store.get('workoutgoal',3)));
+function coach(Y,todayK,ans){
+  const si=streakInfo(Y,todayK),w=weekCount(Y,todayK),g=goal();
+  if(ans==='no')return 'Rest days are part of it. Back at it tomorrow.';
+  if(w>=g)return 'Weekly goal hit! 🎉 Anything extra is a bonus.';
+  if(si.n>0)return 'Keep your '+si.n+'-day streak going.';
+  if(Y.size)return 'Welcome back! A fresh start is all it takes. Your best streak is '+bestStreak(Y)+' days.';
+  return 'Tap one to check in.';
+}
+// Used by the Today screen: quick check-in and summary.
+window.Workout={
+  state(){const Y=new Set(yes()),t=key(new Date()),ans=Y.has(t)?'yes':no().includes(t)?'no':'';
+    return {answered:ans,streak:streak(Y,t),week:weekCount(Y,t),goal:goal(),message:coach(Y,t,ans)}},
+  answer(v){const t=key(new Date()),y=yes().filter(k=>k!==t),n=no().filter(k=>k!==t);
+    Store.set('workoutdays',(v?[...y,t]:y).sort());Store.set('workoutno',v?n:[...n,t])}
+};
 function bestStreak(days){
   let best=0,run=0,prev=null;
   [...days].sort().forEach(k=>{const d=parse(k);
@@ -35,7 +62,7 @@ function css(){
 .wo-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.wo-chips button{padding:10px 14px;border-radius:20px;background:none!important;color:var(--text,#222)!important;border:1.5px solid var(--line,#ccd);box-shadow:none;font-size:15px}
 .wo-chips button.on{border-color:var(--ac,#2563eb);color:var(--ac,#2563eb)!important;background:var(--line,#eef)!important;font-weight:700}
 .wo-hit input{width:100%;box-sizing:border-box}
-.wo-link{width:100%;margin-top:6px;padding:14px;font-size:17px;font-weight:700}
+.wo-gb{padding:4px 12px;font-size:16px}.wo-link{width:100%;margin-top:6px;padding:14px;font-size:17px;font-weight:700}
 .wo-rc{text-align:center;margin:6px 0 16px}.wo-rc h2{font-size:30px;margin:6px 0;color:var(--ac,#2563eb);text-shadow:0 0 18px var(--ac,transparent);text-transform:none}
 .wo-big{font-size:64px;font-weight:900;line-height:1;background:linear-gradient(135deg,var(--ac,#2563eb),var(--ac2,#7c3aed));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 14px var(--ac,transparent))}
 .wo-bars{display:flex;align-items:flex-end;gap:5px;height:150px;margin:8px 0 4px}.wo-bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
@@ -58,14 +85,17 @@ Planner.register({
       const Y=new Set(yes()),inf=info(),t=inf[todayK]||{groups:[],note:''};
       const mk=todayK.slice(0,7),month=[...Y].filter(k=>k.startsWith(mk)).length;
       const ans=Y.has(todayK)?'yes':no().includes(todayK)?'no':'';
+      const si=streakInfo(Y,todayK),wk=weekCount(Y,todayK),g=goal();
       el.innerHTML=`<div class="wo-q">Did you work out today?</div>
         <div class="wo-yn"><button class="yes${ans==='yes'?' on':''}">Yes 💪</button><button class="no${ans==='no'?' on':''}">No</button></div>
-        <div class="wo-sub">${ans?'Tap the other button any time to change your answer.':'Tap one to check in.'}</div>
+        <div class="wo-sub">${ans?'Tap the other button any time to change your answer.':coach(Y,todayK,ans)}</div>
         ${ans==='yes'?`<div class="wo-hit"><b>What did you hit?</b> <span class="d">(optional)</span>
-          <div class="wo-chips">${GROUPS.map(g=>`<button data-g="${g}" class="${t.groups.includes(g)?'on':''}">${g}</button>`).join('')}</div>
+          <div class="wo-chips">${GROUPS.map(x=>`<button data-g="${x}" class="${t.groups.includes(x)?'on':''}">${x}</button>`).join('')}</div>
           <input class="wo-note" placeholder="Add a note (optional)" value="${esc(t.note||'')}"></div>`:''}
-        <div class="wo-stats"><div class="wo-stat"><b>${streak(Y,todayK)}</b><span>Day streak</span></div><div class="wo-stat"><b>${month}</b><span>This month</span></div></div>
+        <div class="wo-stats"><div class="wo-stat"><b>${si.n}</b><span>Day streak</span></div><div class="wo-stat"><b>${wk}/${g}</b><span>This week</span></div><div class="wo-stat"><b>${month}</b><span>This month</span></div></div>
+        <div class="wo-sub">${si.frozen?'🧊 A rest day was forgiven automatically (one per week). ':''}Weekly goal: <button class="wo-gb" data-gd="-1">−</button> <b>${g}</b> days <button class="wo-gb" data-gd="1">+</button></div>
         <button class="wo-link" data-r="1">🎆 Year Recap</button>`;
+      el.querySelectorAll('[data-gd]').forEach(b=>b.onclick=()=>{Store.set('workoutgoal',Math.min(7,Math.max(1,g+ +b.dataset.gd)));draw()});
       const set=(a,n)=>{Store.set('workoutdays',[...new Set(a)].sort());Store.set('workoutno',n);draw()};
       el.querySelector('.yes').onclick=()=>set([...yes(),todayK],no().filter(k=>k!==todayK));
       el.querySelector('.no').onclick=()=>set(yes().filter(k=>k!==todayK),[...no(),todayK]);

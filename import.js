@@ -213,7 +213,7 @@ Planner.register({
         rows.filter(r=>r.include&&r.date&&r.title).forEach((r,i)=>{
           ev.push({id:base+i,title:r.title.trim(),date:r.date,start:r.start||'',end:r.end||'',
             notes:[CATS[r.cat][0]+' '+CATS[r.cat][1],r.notes].filter(Boolean).join(' \u00b7 '),cat:r.cat});c++});
-        Store.set('events',ev);rows=[];msg='Added '+c+' event'+(c===1?'':'s')+'! Reminders go out 1 week, 3 days and 1 day before each one (turn them on in Reminders).';draw();
+        Store.set('events',ev);rows=[];msg='Added '+c+' event'+(c===1?'':'s')+'! They will show up in your morning summary and as heads-up reminders (see Reminders).';draw();
       };
       const cancel=document.createElement('button');cancel.className='im-big';cancel.style.background='#667';cancel.textContent='Start over';
       cancel.onclick=()=>{rows=[];msg='';draw()};

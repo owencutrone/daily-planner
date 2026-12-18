@@ -1,153 +1,229 @@
-// Reminders feature. Own data: Store.get('reminders', {lead:60, per:{}, fired:{}, auto:{7:true,3:true,1:true}})
-// per: {itemKey: leadMinutes}; fired: {itemKey: true} so each item notifies once.
-// Free web-app limit: notifications can only fire while the app is open or recently in the background.
-// There is no exact-time push when the app is fully closed (that needs a paid push server).
+// Reminders: a small notification engine plus the settings screen.
+// Settings live in Store('reminders'); what was already sent lives in Store('remstate') so nothing repeats.
+// Free web-app limit: with no server, notifications can only fire while the app is open or running in the
+// background. Everything below is written so that when the app is opened it catches up sensibly.
 (()=>{
-const LEADS=[[0,'At the time'],[5,'5 min before'],[15,'15 min before'],[30,'30 min before'],[60,'1 hour before'],[120,'2 hours before'],[1440,'1 day before']];
-const load=()=>Object.assign({lead:60,per:{},fired:{}},Store.get('reminders',{}),{auto:Object.assign({7:true,3:true,1:true},(Store.get('reminders',{})).auto)});
+const P=Planner;
+const DEF={digestOn:true,digestTime:'08:00',eveningOn:true,eveningTime:'20:30',workoutOn:true,
+  defaultTime:'09:00',leadOn:true,leadMin:60,assignOn:true,auto:{7:true,3:true,1:true},
+  quietOn:true,quietStart:'22:30',quietEnd:'07:00',badge:true};
+const CAP=4,GRACE=3*3600000,NUDGE_EVE='19:00',NUDGE_DAY='15:00';
+const load=()=>{const s=Store.get('reminders',{});return {...DEF,...s,auto:{...DEF.auto,...(s.auto||{})}}};
 const save=s=>Store.set('reminders',s);
-const keyOf=i=>i.title+'|'+i.due;
-const all=()=>{
-  const out=[];
-  Planner.features.forEach(f=>{if(f.dueItems)try{f.dueItems().forEach(i=>{if(i.due&&!isNaN(new Date(i.due)))out.push({...i,key:keyOf(i),src:f.label})})}catch(e){}});
-  return out.sort((a,b)=>new Date(a.due)-new Date(b.due));
-};
-const AUTO=[7,3,1];
-const ALBL={7:'1 week before',3:'3 days before',1:'1 day before'};
-// In-app "coming up" banner for anything due within a week (works whenever the app is open).
-let bannerOff=false;
-function banner(){
-  let b=document.getElementById('upbanner');
-  const now=Date.now(),items=all().filter(i=>{const t=new Date(i.due).getTime();return t>=now&&t-now<=7*86400000}).slice(0,3);
-  if(bannerOff||!items.length){if(b)b.remove();return}
-  if(!b){b=document.createElement('div');b.id='upbanner';b.style.cssText='margin:8px;padding:10px 12px;border:1px solid currentColor;border-radius:12px;font-size:14px;cursor:pointer;display:flex;gap:8px;justify-content:space-between';
-    const v=document.getElementById('view');v.parentNode.insertBefore(b,v)}
-  b.innerHTML='';
-  const t=document.createElement('div');t.innerHTML='<b>Coming up this week</b>';
-  items.forEach(i=>{const d=document.createElement('div');d.textContent=i.title+' · '+Planner.fmt(i.due);t.append(d)});
-  const x=document.createElement('span');x.textContent='✕';x.onclick=e=>{e.stopPropagation();bannerOff=true;b.remove()};
-  b.onclick=()=>{const n=document.querySelector('#tabs [data-id=reminders]');if(n)n.click()};
-  b.append(t,x);
-}
-const leadFor=(s,i)=>s.per[i.key]!=null?s.per[i.key]:s.lead;
+const hm=t=>{const [h,m]=t.split(':').map(Number);return h*60+m};
+const atTime=(day,t)=>{const d=P.parseDay(day);d.setHours(0,hm(t),0,0);return d.getTime()};
 const supported=()=>'Notification' in window;
+const perm=()=>supported()?Notification.permission:'unsupported';
 const standalone=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
-async function notify(title,body){
-  try{
-    const reg=await navigator.serviceWorker.getRegistration();
-    if(reg)return reg.showNotification(title,{body,icon:'icon-192.png',tag:title});
-  }catch(e){}
-  new Notification(title,{body,icon:'icon-192.png'});
+const quiet=(s,ms)=>{
+  if(!s.quietOn)return false;
+  const d=new Date(ms),t=d.getHours()*60+d.getMinutes(),a=hm(s.quietStart),b=hm(s.quietEnd);
+  return a>b?(t>=a||t<b):(t>=a&&t<b);
+};
+const lst=a=>a.length<=1?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+const unit=n=>n===1?'1 day':n+' days';
+
+// What the morning digest / evening check-in say, built from live data at the moment they send.
+function summary(s,todayK){
+  const all=P.items(),open=i=>i.kind!=='event'||i.day>=todayK;
+  const over=all.filter(i=>i.day<todayK&&i.kind!=='event');
+  const today=all.filter(i=>i.day===todayK).sort((a,b)=>(a.time||'')<(b.time||'')?-1:1);
+  const soon=all.filter(i=>{const n=P.daysBetween(todayK,i.day);return n>=1&&n<=7&&s.auto[n]&&open(i)});
+  return {all,over,today,soon};
 }
-// Fire any item whose reminder time has arrived (and that isn't more than 1 hour past due).
-function check(){
-  banner();
-  if(!supported()||Notification.permission!=='granted')return;
-  const s=load(),now=Date.now();let changed=false;
-  // Daily workout check-in reminder (default 8:00, once a day, skipped if already answered today)
-  const wk=Object.assign({on:true,time:'08:00'},s.wk),nd=new Date(),tk=nd.getFullYear()+'-'+String(nd.getMonth()+1).padStart(2,'0')+'-'+String(nd.getDate()).padStart(2,'0');
-  const [wh,wm]=wk.time.split(':').map(Number);
-  if(wk.on&&s.wkFired!==tk&&nd.getHours()*60+nd.getMinutes()>=wh*60+wm){
-    s.wkFired=tk;changed=true;
-    if(!Store.get('workoutdays',[]).includes(tk)&&!Store.get('workoutno',[]).includes(tk))notify('Workout check-in','Time to check in on your workout: did you work out today?');
+const label=i=>(i.time?P.clock(i.time)+' ':'')+i.title;
+function digest(s,todayK){
+  const {over,today,soon}=summary(s,todayK),lines=[];
+  if(over.length)lines.push('Overdue: '+lst(over.slice(0,2).map(i=>i.title))+(over.length>2?' +'+(over.length-2)+' more':''));
+  if(today.length)lines.push(lst(today.slice(0,3).map(label))+(today.length>3?' +'+(today.length-3)+' more':''));
+  const nxt=[...soon].sort((a,b)=>a.day<b.day?-1:1).slice(0,2).map(i=>i.title+' in '+unit(P.daysBetween(todayK,i.day)));
+  if(nxt.length)lines.push('Coming up: '+lst(nxt));
+  if(s.workoutOn&&window.Workout&&!Workout.state().answered)lines.push('💪 Workout check-in: yes or no?');
+  if(!lines.length)return null;
+  const n=today.length+over.length;
+  return {title:n?'Today: '+n+' thing'+(n===1?'':'s'):'Good morning',body:lines.join('\n')};
+}
+function evening(s,todayK){
+  const {over,today}=summary(s,todayK),open=[...over,...today.filter(i=>i.kind!=='event')],lines=[];
+  if(open.length)lines.push('Still open: '+lst(open.slice(0,3).map(i=>i.title))+(open.length>3?' +'+(open.length-3)+' more':'')+'. Tick off what you finished.');
+  if(s.workoutOn&&window.Workout&&!Workout.state().answered)lines.push('💪 Did you work out today?');
+  const tm=P.items().filter(i=>i.day===P.addDays(todayK,1)).sort((a,b)=>(a.time||'')<(b.time||'')?-1:1);
+  if(tm.length)lines.push('Tomorrow: '+lst(tm.slice(0,2).map(label))+(tm.length>2?' +'+(tm.length-2)+' more':''));
+  if(!lines.length)return null;
+  return {title:'Evening check-in',body:lines.join('\n')};
+}
+
+// Every notification the app could send today and tomorrow, with its time. Pure: no side effects.
+function plan(s,now){
+  const todayK=P.dayKey(new Date(now)),out=[];
+  for(let n=0;n<2;n++){
+    const day=P.addDays(todayK,n);
+    if(s.digestOn)out.push({tag:day+'|digest',at:atTime(day,s.digestTime),pri:0,kind:'digest',day});
+    if(s.eveningOn)out.push({tag:day+'|eve',at:atTime(day,s.eveningTime),pri:3,kind:'eve',day});
   }
-  all().forEach(i=>{
-    const due=new Date(i.due).getTime();
-    // Automatic reminders: 7, 3 and 1 day before. Each fires once; if several are already
-    // past when the app is opened, only the closest one notifies and the older ones are marked done.
-    if(now<=due){
-      const hit=AUTO.filter(d=>now>=due-d*86400000).sort((a,b)=>a-b);
-      const fresh=hit.filter(d=>!s.fired[i.key+'|a'+d]);
-      if(fresh.length){
-        hit.forEach(d=>{s.fired[i.key+'|a'+d]=true});changed=true;
-        const d=hit[0];
-        if(s.auto[d]||fresh.some(x=>s.auto[x]&&x<=d)){
-          const on=hit.find(x=>s.auto[x]&&fresh.includes(x));
-          if(on!=null)notify(i.title,(on===7?'1 week':on+(on===1?' day':' days'))+' to go · '+Planner.fmt(i.due));
-        }
+  P.items().forEach(i=>{
+    if(i.day<todayK||i.day>P.addDays(todayK,2))return;
+    const id=i.kind+i.id,start=atTime(i.day,i.time||s.defaultTime);
+    if(i.kind==='assignment'){
+      if(s.assignOn){
+        out.push({tag:i.day+'|'+id+'|eve',at:atTime(P.addDays(i.day,-1),NUDGE_EVE),until:atTime(i.day,'00:00'),pri:2,item:i,
+          title:i.title,body:'Due tomorrow'+(i.sub?' ('+i.sub+')':'')+'. When will you do it tonight?'});
+        out.push({tag:i.day+'|'+id+'|day',at:atTime(i.day,NUDGE_DAY),until:atTime(i.day,NUDGE_DAY)+GRACE,pri:2,item:i,
+          title:i.title,body:'Due today and not done yet. Can you fit it in before tonight?'});
       }
+      return;
     }
-    const start=due-leadFor(s,i)*60000;
-    if(s.fired[i.key]||now<start||now>due+3600000)return;
-    s.fired[i.key]=true;changed=true;
-    notify(i.title,'Due '+Planner.fmt(i.due));
+    if(i.time&&s.leadOn){
+      out.push({tag:i.day+'|'+id+'|lead',at:start-s.leadMin*60000,until:start,pri:1,item:i,title:i.title,
+        body:i.kind==='event'?'Starts at '+P.clock(i.time)+'. Time to get ready.':'Due at '+P.clock(i.time)+'. Ready to start?'});
+    }
+    // Without the morning digest, each item still gets one day-of ping at the default send time.
+    if(!s.digestOn)out.push({tag:i.day+'|'+id+'|dayof',at:atTime(i.day,i.time&&hm(i.time)<hm(s.defaultTime)?'07:30':s.defaultTime),pri:1,item:i,
+      title:i.title,body:i.time?'Today at '+P.clock(i.time):i.kind==='event'?'All day today.':'Due today.'});
   });
-  if(changed){
-    // forget fired marks for items long gone so the list doesn't grow forever
-    const keep=new Set(all().map(i=>i.key));Object.keys(s.fired).forEach(k=>{if(!keep.has(k.split('|a')[0]))delete s.fired[k]});
-    save(s);
-  }
+  return out.sort((a,b)=>a.at-b.at||a.pri-b.pri);
 }
+
+async function show(title,body,tag){
+  const opt={body,icon:'icon-192.png',tag,data:{url:'./#today'}};
+  try{const reg=await navigator.serviceWorker.getRegistration();if(reg)return await reg.showNotification(title,opt)}catch(e){}
+  try{new Notification(title,opt)}catch(e){}
+}
+const state=()=>{const t=Store.get('remstate',{}),k=P.dayKey(new Date());
+  if(t.day!==k){t.day=k;t.count=0}t.sent=t.sent||{};return t};
+
+function badge(s){
+  if(!('setAppBadge' in navigator))return;
+  const k=P.dayKey(new Date()),n=P.items().filter(i=>i.day<k?i.kind!=='event':i.day===k).length;
+  try{(s.badge&&n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{})}catch(e){}
+}
+
+// Runs every 30 s while open, and whenever the app comes back to the front.
+function check(){
+  const s=load(),now=Date.now();badge(s);
+  if(perm()!=='granted')return;
+  const st=state(),todayK=st.day;
+  const mark=t=>{st.sent[t]=1};
+  // Forget old marks (tags start with their date) so storage stays small.
+  const cutoff=P.addDays(todayK,-3);Object.keys(st.sent).forEach(t=>{if(t.slice(0,10)<cutoff)delete st.sent[t]});
+  const due=[];
+  plan(s,now).forEach(c=>{
+    if(c.at>now||st.sent[c.tag])return;
+    if(quiet(s,c.at)||now-c.at>(c.until?Math.max(0,c.until-c.at):GRACE)){mark(c.tag);return}  // inside quiet hours, or too old: skip for good
+    due.push(c);
+  });
+  if(due.length&&!quiet(s,now)){
+    let send=[];
+    const dg=due.find(c=>c.kind==='digest');
+    // The digest already lists today, so item pings that are due at the same moment are folded into it.
+    if(dg){due.forEach(c=>{if(c!==dg&&c.at<=dg.at+GRACE&&c.kind!=='eve')mark(c.tag)});send=[dg,...due.filter(c=>c.kind==='eve')]}
+    else send=due;
+    const rest=send.filter(c=>c.item);
+    if(rest.length>2){  // several at once after being away: one combined notification
+      send=send.filter(c=>!c.item);send.push({tag:todayK+'|combo|'+Math.floor(now/3600000),combo:rest});
+    }
+    send.forEach(c=>{
+      mark(c.tag);if(c.combo)c.combo.forEach(x=>mark(x.tag));
+      if(st.count>=CAP)return;
+      let m=c.combo?{title:c.combo.length+' reminders',body:c.combo.map(x=>x.title).slice(0,4).join('\n')}
+        :c.kind==='digest'?digest(s,todayK):c.kind==='eve'?evening(s,todayK):{title:c.title,body:c.body};
+      if(!m)return;
+      st.count++;show(m.title,m.body,c.tag);
+    });
+  }
+  Store.set('remstate',st);
+}
+async function enable(){
+  if(!supported())return 'unsupported';
+  const r=await Notification.requestPermission();
+  if(r==='granted')show('Daily Planner','Reminders are on. Your morning summary arrives at '+P.clock(load().digestTime)+'.','welcome');
+  return r;
+}
+window.Reminders={check,enable};
 setInterval(check,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
-window.addEventListener('load',()=>setTimeout(check,1000));
+addEventListener('pageshow',check);
+addEventListener('load',()=>setTimeout(check,800));
 
-Planner.register({
+// ---- Settings screen ----
+const css=()=>{
+  if(document.getElementById('rm-style'))return;
+  const e=document.createElement('style');e.id='rm-style';
+  e.textContent=`.rm-r{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0}.rm-r>span{flex:1}
+.rm-r input[type=time],.rm-r select{width:auto;padding:8px}
+.rm-card .d{margin:4px 0}.rm-big{width:100%;margin:6px 0;padding:12px}
+.rm-up{display:flex;gap:10px;align-items:baseline;margin:8px 0;font-size:14px}.rm-up b{flex:none;width:92px;color:var(--ac,#2563eb)}.rm-up span{flex:1}
+.rm-note{border:1.5px dashed var(--line,#ccd);border-radius:12px;padding:10px;margin-top:12px}`;
+  document.head.append(e);
+};
+const LEADS=[[15,'15 minutes'],[30,'30 minutes'],[60,'1 hour'],[120,'2 hours']];
+P.register({
   id:'reminders',label:'Reminders',
   render(el){
-    const s=load();
-    const opts=sel=>LEADS.map(([m,l])=>`<option value="${m}"${m===sel?' selected':''}>${l}</option>`).join('');
-    const perm=supported()?Notification.permission:'unsupported';
-    let status;
-    if(perm==='granted')status='✅ Notifications are on.';
-    else if(perm==='denied')status='Notifications are blocked. Turn them on in iPhone Settings › Notifications › Daily Planner.';
-    else if(perm==='unsupported')status='This browser can’t show notifications here. On iPhone, add the app to your Home Screen first (Share › Add to Home Screen), then open it from there. Needs iOS 16.4 or newer.';
-    else status='Notifications are off.';
-    el.innerHTML=`<div class="ccard"><div class="chead">Notifications</div><p class="d rs"></p>
-      <button class="rb">Enable notifications</button>
-      <div class="tst" style="margin:10px 0;padding:10px;border:1px solid currentColor;border-radius:12px"><b>Test notifications</b>
-        <p class="d ts1"></p><p class="d ts2"></p>
-        <button class="tn" style="width:100%;margin:6px 0;padding:12px;font-size:16px">Send test notification</button>
-        <button class="tl" style="width:100%;padding:12px;font-size:16px">Test in 10 seconds</button>
-        <p class="d tr"></p></div>
-      <p class="d" style="margin-top:12px">Automatic reminders for everything with a date:</p>
-      ${AUTO.map(d=>`<label style="display:flex;justify-content:space-between;margin:6px 0"><span>${ALBL[d]}</span><input type="checkbox" class="ra" data-d="${d}"${s.auto[d]?' checked':''}></label>`).join('')}
-      <label style="display:flex;justify-content:space-between;margin:10px 0 4px"><span>Daily workout check-in</span><input type="checkbox" class="rwk"></label>
-      <label style="display:flex;justify-content:space-between;align-items:center"><span>Morning time</span><input type="time" class="rwt"></label><p class="d">The check-in nudge appears when you open the app after that time; there is no exact-time push if it is fully closed.</p>
-      <p class="d" style="margin-top:12px">Extra reminder for each item (change per item below):</p></p><select class="rl">${opts(s.lead)}</select>
-      <p class="d" style="margin-top:12px"><b>Please note:</b> this is a free app with no server, so reminders only fire while the app is open or has been used recently in the background. If you fully close it (swipe it away), your iPhone won’t get a reminder at the exact time. Open the app now and then, or use the Reminders/Calendar apps for must-not-miss alerts.</p></div>
-      <h2>Coming up</h2><ul class="rul"></ul>`;
+    css();
+    const s=load(),p=perm();
+    const tog=(k,txt)=>`<label class="rm-r"><span>${txt}</span><input type="checkbox" data-k="${k}"></label>`;
+    const tim=(k,txt)=>`<label class="rm-r"><span>${txt}</span><input type="time" data-k="${k}"></label>`;
+    const status=p==='granted'?'✅ Notifications are on.':p==='denied'?'⛔ Notifications are blocked. Turn them on in iPhone Settings › Notifications › Daily Planner.'
+      :p==='unsupported'?'⚠️ This view can’t show notifications. Add the app to your Home Screen first (Share › Add to Home Screen), then open it from the icon. Needs iOS 16.4 or newer.':'Notifications are off.';
+    el.innerHTML=`<div class="ccard rm-card"><div class="chead">Notifications</div>
+        <p class="d rs">${status}</p>
+        <p class="d">${standalone()?'✅ Running from the Home Screen icon.':'⚠️ Not opened from the Home Screen icon. iPhone only allows notifications there.'}</p>
+        ${p==='default'?'<button class="rm-big rb">Turn on notifications</button>':''}
+        <button class="rm-big tn">Send a test now</button><button class="rm-big tl">Test in 10 seconds</button><p class="d tr"></p></div>
+      <div class="ccard rm-card"><div class="chead">Daily summary</div>
+        ${tog('digestOn','Morning summary (one notification)')}${tim('digestTime','Morning time')}
+        ${tog('eveningOn','Evening check-in')}${tim('eveningTime','Evening time')}
+        ${tog('workoutOn','Include the workout yes/no')}
+        <p class="d">The morning summary lists what is overdue and due today, and warns about anything coming up.</p>
+        <div class="d" style="margin-top:8px">Heads-up in the morning summary:</div>
+        ${[7,3,1].map(n=>tog('auto.'+n,n===7?'1 week before':n+(n===1?' day before':' days before'))).join('')}</div>
+      <div class="ccard rm-card"><div class="chead">Timing</div>
+        ${tim('defaultTime','Default time for items with no time')}
+        <p class="d">All-day events and assignments with only a date use this time, so nothing goes off at midnight.</p>
+        ${tog('leadOn','Remind me before timed events and tasks')}
+        <label class="rm-r"><span>How long before</span><select data-k="leadMin">${LEADS.map(([m,l])=>`<option value="${m}">${l}</option>`).join('')}</select></label>
+        ${tog('assignOn','Assignment nudges (7:00 PM the day before, 3:00 PM on the day if not done)')}</div>
+      <div class="ccard rm-card"><div class="chead">Quiet hours</div>
+        ${tog('quietOn','Stay quiet overnight')}${tim('quietStart','From')}${tim('quietEnd','Until')}
+        <p class="d">Anything in this window waits for the morning summary. Never more than ${CAP} notifications a day, never for finished items, and never the same one twice.</p>
+        ${'setAppBadge' in navigator?tog('badge','Show the number due today on the app icon'):''}</div>
+      <div class="ccard rm-card"><div class="chead">Coming up</div><div class="rm-pv"></div>
+        <p class="d">Times are in this phone’s time zone, ${Intl.DateTimeFormat().resolvedOptions().timeZone}.</p></div>
+      <div class="rm-note d"><b>Please note:</b> this is a free app with no server. Reminders go out while the app is open or has recently been running. If you swipe it fully closed, iPhone can’t send one at the exact time, so the app catches up the moment you open it. For must-not-miss alerts, also add them to the iPhone Calendar or Reminders apps.</div>`;
     const q=x=>el.querySelector(x);
-    q('.rs').textContent=status;
-    q('.rb').hidden=perm==='granted'||perm==='denied'||perm==='unsupported';
-    q('.rb').onclick=async()=>{
-      if(!supported()){return}
-      await Notification.requestPermission();
-      if(Notification.permission==='granted')notify('Daily Planner','Notifications are on.');
-      Planner.features.find(f=>f.id==='reminders').render(el);
-    };
-    q('.ts1').textContent=perm==='granted'?'✅ Permission: allowed.':perm==='denied'?'⛔ Permission: blocked. Fix it in iPhone Settings › Notifications › Daily Planner (turn Allow Notifications on).':perm==='unsupported'?'⚠️ Notifications aren’t available in this browser view.':'Permission: not asked yet. Tap a test button and allow it when iPhone asks.';
-    q('.ts2').textContent=standalone()?'✅ Running from the Home Screen icon.':'⚠️ Not running from the Home Screen icon. iPhone only allows notifications there (iOS 16.4+): Share › Add to Home Screen, then open it from the icon.';
+    const getv=(o,k)=>k.split('.').reduce((a,b)=>a[b],o);
+    el.querySelectorAll('[data-k]').forEach(c=>{
+      const v=getv(s,c.dataset.k);
+      if(c.type==='checkbox')c.checked=!!v;else c.value=v;
+      c.onchange=()=>{
+        const t=load(),ks=c.dataset.k.split('.'),last=ks.pop(),o=ks.reduce((a,b)=>a[b],t);
+        const nv=c.type==='checkbox'?c.checked:c.type==='time'?(c.value||getv(DEF,c.dataset.k)):c.tagName==='SELECT'?+c.value:c.value;
+        o[last]=nv;if(c.type==='time'&&!c.value)c.value=nv;
+        save(t);preview();check();
+      };
+    });
+    if(q('.rb'))q('.rb').onclick=async()=>{await enable();render()};
+    const render=()=>P.features.find(f=>f.id==='reminders').render(el);
     const runTest=async delay=>{
-      if(!supported()){q('.tr').textContent='Notifications aren’t supported here.';return}
-      if(Notification.permission==='default')await Notification.requestPermission();
-      if(Notification.permission!=='granted'){q('.tr').textContent='Not allowed yet, so nothing was sent. See the status above.';Planner.features.find(f=>f.id==='reminders').render(el);return}
-      const fire=()=>notify('Test notification','It works! Sent at '+new Date().toLocaleTimeString());
-      if(!delay){await fire();q('.tr').textContent='Sent. If you saw nothing, check Focus/Do Not Disturb.';return}
-      q('.tr').textContent='Sending in '+delay+' seconds. Lock your phone or switch apps now.';
-      setTimeout(()=>{fire();q('.tr').textContent='Sent (if the app was suspended it may arrive late or not at all, which is a free-app limit).'},delay*1000);
+      if(!supported()){q('.tr').textContent='Notifications aren’t supported in this view.';return}
+      if(perm()==='default')await Notification.requestPermission();
+      if(perm()!=='granted'){q('.tr').textContent='Not allowed yet, so nothing was sent. See the status above.';return}
+      const fire=()=>show('Test notification','It works! Sent at '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),'test');
+      if(!delay){await fire();q('.tr').textContent='Sent. If you saw nothing, check Focus or Do Not Disturb.';return}
+      q('.tr').textContent='Sending in '+delay+' seconds. Lock your phone now.';
+      setTimeout(()=>{fire();q('.tr').textContent='Sent (if the app was suspended it may arrive late, a free-app limit).'},delay*1000);
     };
     q('.tn').onclick=()=>runTest(0);q('.tl').onclick=()=>runTest(10);
-    const wk0=Object.assign({on:true,time:'08:00'},s.wk);q('.rwk').checked=wk0.on;q('.rwt').value=wk0.time;
-    const sv=()=>{const t=load();t.wk={on:q('.rwk').checked,time:q('.rwt').value||'08:00'};t.wkFired=null;save(t)};
-    q('.rwk').onchange=sv;q('.rwt').onchange=sv;
-    el.querySelectorAll('.ra').forEach(c=>c.onchange=()=>{const t=load();t.auto[c.dataset.d]=c.checked;save(t)});
-    q('.rl').onchange=e=>{const t=load();t.lead=+e.target.value;save(t);draw()};
-    const draw=()=>{
-      const cur=load(),ul=q('.rul');ul.innerHTML='';
-      const items=all().filter(i=>new Date(i.due)>Date.now()-3600000);
-      if(!items.length){ul.innerHTML='<p class="empty">Nothing coming up. Add dated tasks, events, workouts or assignments.</p>';return}
-      items.forEach(i=>{
-        const li=document.createElement('li');
-        const box=document.createElement('div');box.className='t';box.textContent=i.title;
-        const d=document.createElement('div');d.className='d';d.textContent=i.src+' · '+Planner.fmt(i.due)+(cur.fired[i.key]?' · sent':'');box.append(d);
-        const sel=document.createElement('select');sel.style.width='auto';
-        sel.innerHTML=opts(leadFor(cur,i));
-        sel.onchange=()=>{const t=load();t.per[i.key]=+sel.value;delete t.fired[i.key];save(t);check();draw()};
-        li.append(box,sel);ul.append(li);
-      });
-    };
-    draw();
+    function preview(){
+      const c=load(),now=Date.now(),st=state(),tk=P.dayKey(new Date(now));
+      const list=plan(c,now).filter(x=>x.at>now&&!quiet(c,x.at)&&!st.sent[x.tag]).slice(0,6);
+      const day=ms=>{const k=P.dayKey(new Date(ms));return k===tk?'Today':k===P.addDays(tk,1)?'Tomorrow':k};
+      const text=x=>x.kind==='digest'?'Morning summary':x.kind==='eve'?'Evening check-in':x.title+' · '+x.body.split('.')[0];
+      q('.rm-pv').innerHTML=list.length?list.map(x=>`<div class="rm-up"><b>${day(x.at)} ${new Date(x.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}</b><span></span></div>`).join(''):'<p class="d">Nothing scheduled right now.</p>';
+      q('.rm-pv').querySelectorAll('span').forEach((e,i)=>e.textContent=text(list[i]));
+    }
+    preview();
   }
 });
 })();
