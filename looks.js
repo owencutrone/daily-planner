@@ -1,6 +1,7 @@
 // Looks tab: theme presets, accent, dark/light, font, card style. Saved via Store('looks').
 (function(){
 const P={
+ pop:{n:'Pop (icon)',a:'#ff2d8a',b:'#ff7a18',l:{bg:'#fff3f8',card:'#fff',text:'#2a0f22',mute:'#9a5c7c',line:'#f7d0e2'},d:{bg:'#0c0a1f',card:'#17143a',text:'#f6f1ff',mute:'#a69fd0',line:'#2c2760'}},
  classic:{n:'Classic',a:'#2563eb',b:'#7c3aed',l:{bg:'#f4f6fb',card:'#fff',text:'#1a1a1a',mute:'#667',line:'#dde'},d:{bg:'#0f1218',card:'#1b2029',text:'#eef1f6',mute:'#98a2b3',line:'#2a3140'}},
  sunset:{n:'Sunset',a:'#f97316',b:'#ec4899',l:{bg:'#fff5ec',card:'#fff',text:'#3b1f12',mute:'#9a6b55',line:'#f6dcc8'},d:{bg:'#1e1014',card:'#2d1a1f',text:'#ffeede',mute:'#c9998a',line:'#46272e'}},
  mint:{n:'Fresh Mint',a:'#10b981',b:'#06b6d4',l:{bg:'#eefaf5',card:'#fff',text:'#10261e',mute:'#5f8576',line:'#cfeadf'},d:{bg:'#0b1814',card:'#14261f',text:'#e6fbf2',mute:'#86b3a3',line:'#1f3a30'}},
@@ -11,7 +12,7 @@ const P={
 const ACC=['#2563eb','#f97316','#10b981','#ec4899','#8b5cf6','#22d3ee','#ef4444','#eab308'];
 const FONTS={system:['System','system-ui,sans-serif'],round:['Rounded','ui-rounded,"SF Pro Rounded",system-ui,sans-serif'],serif:['Serif','Georgia,"Times New Roman",serif'],mono:['Mono','ui-monospace,Menlo,monospace']};
 const CARDS={flat:['Flat','none','1px solid transparent','10px'],soft:['Soft shadow','0 4px 14px rgba(0,0,0,.12)','1px solid transparent','16px'],line:['Outlined','none','1.5px solid var(--line)','10px'],pill:['Round','0 2px 8px rgba(0,0,0,.08)','1px solid transparent','24px']};
-const def={theme:'sunset',mode:'auto',accent:null,font:'round',card:'soft'};
+const def={theme:'pop',mode:'dark',accent:null,font:'round',card:'soft'};
 const st=document.createElement('style');st.id='looks-css';document.head.append(st);
 const mq=matchMedia('(prefers-color-scheme: dark)');
 function apply(){
@@ -29,8 +30,21 @@ li,.ccard,.wdraft,.ev-c1{background:var(--card);color:var(--text);border-radius:
 .ccard li{background:var(--bg);box-shadow:none}
 input,select{background:var(--card);color:var(--text);border-color:var(--line)}
 h2,.d,.ev-w{color:var(--mute)}
-li button.x{background:none;color:#e5484d}
-li{border-left:5px solid var(--ac)}
+li button.x{background:none!important;color:#e5484d}
+body{background-image:radial-gradient(500px 300px at 100% 0,color-mix(in srgb,var(--ac) 22%,transparent),transparent),radial-gradient(500px 360px at 0 100%,color-mix(in srgb,var(--ac2) 18%,transparent),transparent);background-attachment:fixed;min-height:100vh}
+nav{left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 8px);border:1px solid var(--line);border-radius:26px;padding:6px;gap:4px;overflow-x:auto;scrollbar-width:none;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+nav::-webkit-scrollbar{display:none}
+nav button{flex:0 0 auto;padding:10px 12px;border-radius:20px;font-size:13px;white-space:nowrap}
+nav button.on{background-image:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;box-shadow:0 4px 14px color-mix(in srgb,var(--ac) 55%,transparent)}
+main{padding-bottom:110px}
+li{padding:14px;position:relative;overflow:hidden;background-image:linear-gradient(90deg,color-mix(in srgb,var(--ac) 14%,transparent),transparent 55%)}
+li.done{opacity:.55}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:26px;height:26px;border-radius:50%;border:2.5px solid var(--ac);background:transparent;flex:none;transition:.15s}
+input[type=checkbox]:checked{background:linear-gradient(135deg,var(--ac),var(--ac2));box-shadow:0 0 12px color-mix(in srgb,var(--ac) 60%,transparent)}
+input[type=checkbox]:checked::after{content:"✓";display:flex;align-items:center;justify-content:center;height:100%;color:#fff;font-size:15px;font-weight:700}
+h2{display:flex;align-items:center;gap:8px}h2::after{content:"";flex:1;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--ac),transparent);opacity:.5}
+input,select{border-radius:14px;border-width:1.5px}
+
 h2{color:var(--ac);letter-spacing:.8px}
 input[type=checkbox]{accent-color:var(--ac)}
 .looks-sw{background-image:none!important;width:44px;height:44px;border-radius:50%;padding:0;border:3px solid transparent}
