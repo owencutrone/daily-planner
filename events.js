@@ -73,6 +73,7 @@ Planner.register({
       if(editing)Object.assign(editing,v);else events.push({id:Date.now(),...v});
       save();cur=parse(v.date);reset();draw()};
     reset();draw();
+    window.ICS&&ICS.panel(el);
   }
 });
 })();

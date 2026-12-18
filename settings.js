@@ -3,6 +3,7 @@
 const PREFIX='planner.';
 Planner.register({id:'backup',label:'Backup',render(el){
   el.innerHTML='<h2>Back up your data</h2><p class="d">Everything you add is saved only on this phone. Save a backup file now and then (for example to iCloud Drive) so you can get it all back if the data is ever cleared.</p><button id="bx">Save a backup file</button><h2>Restore from a backup</h2><p class="d">Choose a backup file you saved earlier. This replaces what is on this phone now.</p><input type="file" id="bi" accept="application/json,.json"><p id="bm" class="d"></p>';
+  window.ICS&&ICS.panel(el);
   const msg=t=>el.querySelector('#bm').textContent=t;
   el.querySelector('#bx').onclick=()=>{
     const data={};
