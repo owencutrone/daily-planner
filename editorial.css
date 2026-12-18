@@ -62,3 +62,21 @@ header h1::after{content:".";color:var(--ac)}
 .td-date span{font-size:12px!important;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin-top:8px}
 .td-card{background:var(--card)!important;border:0!important;border-radius:12px!important}
 .td-alt{border:2px solid var(--line)!important;color:var(--mute)!important}
+
+/* iPhone fixes */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulation;scroll-padding-bottom:140px}
+body{min-height:100vh;min-height:100dvh;-webkit-touch-callout:none}
+input,textarea,[contenteditable]{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}
+header{padding-left:calc(env(safe-area-inset-left) + 20px);padding-right:calc(env(safe-area-inset-right) + 20px)}
+main{padding-left:calc(env(safe-area-inset-left) + 20px);padding-right:calc(env(safe-area-inset-right) + 20px)}
+#menu{padding-left:calc(env(safe-area-inset-left) + 20px);padding-right:calc(env(safe-area-inset-right) + 20px)}
+/* 16px+ stops Safari zooming in when a field is focused */
+input,select,textarea{font-size:16px!important}
+input[type=checkbox]{font-size:inherit!important}
+/* 44px minimum tap targets */
+button,select,input:not([type=checkbox]):not([type=radio]){min-height:44px}
+button.x,li button.x{min-width:44px}
+input[type=date],input[type=time],input[type=datetime-local]{-webkit-appearance:none;appearance:none;display:block;min-height:48px;text-align:left}
+input[type=checkbox]{position:relative}
+input[type=checkbox]::before{content:"";position:absolute;inset:-9px}
+#upd{position:fixed;z-index:60;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 14px);box-shadow:0 8px 30px rgba(0,0,0,.6)}

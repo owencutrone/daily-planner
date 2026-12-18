@@ -7,6 +7,7 @@ const ICONS={today:['☀️','#ffb020'],calendar:['📅','#ff4d6d'],tasks:['✅'
   workouts:['💪','#ff7a1a'],classes:['🎓','#3da5ff'],reminders:['🔔','#ffd400'],league:['🏆','#00e0c6'],
   import:['📥','#00e5ff'],looks:['🎨','#ff4fd8'],backup:['☁️','#4da3ff']};
 function setMenu(open){
+  if(open)menu.style.top=document.querySelector('header').getBoundingClientRect().bottom+'px';
   menu.hidden=scrim.hidden=!open;btn.classList.toggle('open',open);btn.setAttribute('aria-expanded',open);
   if(open){const on=menu.querySelector('.on');on&&on.scrollIntoView({block:'nearest'})}
 }
@@ -27,4 +28,21 @@ btn.onclick=()=>setMenu(menu.hidden);
 scrim.onclick=()=>setMenu(false);
 addEventListener('keydown',e=>{if(e.key==='Escape')setMenu(false)});
 show(location.hash.slice(1));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+// Keyboard: keep the focused field visible instead of hiding under the iPhone keyboard
+addEventListener('focusin',e=>{if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))setTimeout(()=>e.target.scrollIntoView({block:'center',behavior:'smooth'}),350)});
+// Ask Safari not to evict saved data
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+// Updates: new service worker takes over at once (see sw.js); show a banner so the user can reload into it
+if('serviceWorker' in navigator){
+  const had=!!navigator.serviceWorker.controller;let shown=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(!had||shown)return;shown=true;
+    const b=document.createElement('button');b.id='upd';b.textContent='Update available — tap to reload';
+    b.onclick=()=>location.reload();document.body.append(b);
+  });
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    const chk=()=>reg.update().catch(()=>{});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()});
+    setInterval(chk,3600000);
+  });
+}
