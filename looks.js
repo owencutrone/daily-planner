@@ -1,6 +1,10 @@
 // Looks tab: theme presets, accent, dark/light, font, card style. Saved via Store('looks').
 (function(){
 const P={
+ dopa:{n:'Dopamine',a:'#ff2bd6',b:'#ff8a00',o:'#fff',l:{bg:'#fff',card:'#fff',text:'#111',mute:'#666',line:'#ddd'},d:{bg:'#08040f',card:'#150b24',text:'#f7f4ff',mute:'#a9a3c9',line:'#3a1a5c'}},
+ lime:{n:'Laser Lime',a:'#b6ff00',b:'#00f5d4',o:'#06220f',l:{bg:'#fff',card:'#fff',text:'#111',mute:'#666',line:'#ddd'},d:{bg:'#04090a',card:'#0a1a1a',text:'#f7f4ff',mute:'#a9a3c9',line:'#17403a'}},
+ volt:{n:'Electric Violet',a:'#9d4dff',b:'#ff2bd6',o:'#fff',l:{bg:'#fff',card:'#fff',text:'#111',mute:'#666',line:'#ddd'},d:{bg:'#07040f',card:'#120a26',text:'#f7f4ff',mute:'#a9a3c9',line:'#32205f'}},
+ solar:{n:'Solar',a:'#ffe600',b:'#ff6a00',o:'#2a1500',l:{bg:'#fff',card:'#fff',text:'#111',mute:'#666',line:'#ddd'},d:{bg:'#0b0704',card:'#1c1209',text:'#f7f4ff',mute:'#a9a3c9',line:'#4a3414'}},
  pop:{n:'Pop (icon)',a:'#ff2d8a',b:'#ff7a18',l:{bg:'#fff3f8',card:'#fff',text:'#2a0f22',mute:'#9a5c7c',line:'#f7d0e2'},d:{bg:'#0c0a1f',card:'#17143a',text:'#f6f1ff',mute:'#a69fd0',line:'#2c2760'}},
  classic:{n:'Classic',a:'#2563eb',b:'#7c3aed',l:{bg:'#f4f6fb',card:'#fff',text:'#1a1a1a',mute:'#667',line:'#dde'},d:{bg:'#0f1218',card:'#1b2029',text:'#eef1f6',mute:'#98a2b3',line:'#2a3140'}},
  sunset:{n:'Sunset',a:'#f97316',b:'#ec4899',l:{bg:'#fff5ec',card:'#fff',text:'#3b1f12',mute:'#9a6b55',line:'#f6dcc8'},d:{bg:'#1e1014',card:'#2d1a1f',text:'#ffeede',mute:'#c9998a',line:'#46272e'}},
@@ -12,17 +16,17 @@ const P={
 const ACC=['#2563eb','#f97316','#10b981','#ec4899','#8b5cf6','#22d3ee','#ef4444','#eab308'];
 const FONTS={system:['System','system-ui,sans-serif'],round:['Rounded','ui-rounded,"SF Pro Rounded",system-ui,sans-serif'],serif:['Serif','Georgia,"Times New Roman",serif'],mono:['Mono','ui-monospace,Menlo,monospace']};
 const CARDS={flat:['Flat','none','1px solid transparent','10px'],soft:['Soft shadow','0 4px 14px rgba(0,0,0,.12)','1px solid transparent','16px'],line:['Outlined','none','1.5px solid var(--line)','10px'],pill:['Round','0 2px 8px rgba(0,0,0,.08)','1px solid transparent','24px']};
-const def={theme:'night',mode:'dark',accent:null,font:'round',card:'soft'};
+const def={theme:'dopa',mode:'dark',accent:null,font:'round',card:'soft'};
 const st=document.createElement('style');st.id='looks-css';document.head.append(st);
 const mq=matchMedia('(prefers-color-scheme: dark)');
 function apply(){
   const s={...def,...Store.get('looks',{})},p=P[s.theme]||P.classic;
   const dark=s.mode==='dark'||(s.mode==='auto'&&mq.matches),c=dark?p.d:p.l,ac=s.accent||p.a,ac2=s.accent?s.accent:p.b,cd=CARDS[s.card]||CARDS.soft;
-  st.textContent=`:root{--bg:${c.bg};--card:${c.card};--text:${c.text};--mute:${c.mute};--line:${c.line};--ac:${ac};--ac2:${ac2};color-scheme:${dark?'dark':'light'}}
+  st.textContent=`:root{--bg:${c.bg};--card:${c.card};--text:${c.text};--mute:${c.mute};--line:${c.line};--ac:${ac};--ac2:${ac2};--on:${p.o||'#fff'};color-scheme:${dark?'dark':'light'}}
 body{background:var(--bg);color:var(--text);font-family:${(FONTS[s.font]||FONTS.system)[1]}}
-header{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;border-radius:0 0 24px 24px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+header{background:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--on);border-radius:0 0 24px 24px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
 h1{font-size:24px;letter-spacing:-.5px}
-button,.ev-c1.today{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;font-weight:600}
+button,.ev-c1.today{background:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--on);font-weight:600}
 button:active{transform:scale(.96)}
 nav{background:var(--card);border-top-color:var(--line)}
 nav{box-shadow:0 -4px 18px rgba(0,0,0,.08)}nav button{background:none;color:var(--mute);font-weight:500}nav button.on{color:var(--ac)}
@@ -35,13 +39,13 @@ body{background-image:radial-gradient(500px 300px at 100% 0,color-mix(in srgb,va
 nav{left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 8px);border:1px solid var(--line);border-radius:26px;padding:6px;gap:4px;overflow-x:auto;scrollbar-width:none;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 nav::-webkit-scrollbar{display:none}
 nav button{flex:0 0 auto;padding:10px 12px;border-radius:20px;font-size:13px;white-space:nowrap}
-nav button.on{background-image:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;box-shadow:0 4px 14px color-mix(in srgb,var(--ac) 55%,transparent)}
+nav button.on{background-image:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--on);box-shadow:0 4px 14px color-mix(in srgb,var(--ac) 55%,transparent)}
 main{padding-bottom:110px}
 li{padding:14px;position:relative;overflow:hidden;background-image:linear-gradient(90deg,color-mix(in srgb,var(--ac) 14%,transparent),transparent 55%)}
-li.done{opacity:.55}
+li.done{opacity:.55}li:not(.done){box-shadow:0 0 0 1px color-mix(in srgb,var(--ac) 35%,transparent),0 6px 22px color-mix(in srgb,var(--ac) 18%,transparent)}
 input[type=checkbox]{appearance:none;-webkit-appearance:none;width:26px;height:26px;border-radius:50%;border:2.5px solid var(--ac);background:transparent;flex:none;transition:.15s}
-input[type=checkbox]:checked{background:linear-gradient(135deg,var(--ac),var(--ac2));box-shadow:0 0 12px color-mix(in srgb,var(--ac) 60%,transparent)}
-input[type=checkbox]:checked::after{content:"✓";display:flex;align-items:center;justify-content:center;height:100%;color:#fff;font-size:15px;font-weight:700}
+input[type=checkbox]:checked{background:linear-gradient(135deg,var(--ac),var(--ac2));box-shadow:0 0 16px var(--ac)}
+input[type=checkbox]:checked::after{content:"✓";display:flex;align-items:center;justify-content:center;height:100%;color:var(--on);font-size:15px;font-weight:700}
 h2{display:flex;align-items:center;gap:8px}h2::after{content:"";flex:1;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--ac),transparent);opacity:.5}
 input,select{border-radius:14px;border-width:1.5px}
 
