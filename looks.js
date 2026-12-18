@@ -12,7 +12,7 @@ const P={
 const ACC=['#2563eb','#f97316','#10b981','#ec4899','#8b5cf6','#22d3ee','#ef4444','#eab308'];
 const FONTS={system:['System','system-ui,sans-serif'],round:['Rounded','ui-rounded,"SF Pro Rounded",system-ui,sans-serif'],serif:['Serif','Georgia,"Times New Roman",serif'],mono:['Mono','ui-monospace,Menlo,monospace']};
 const CARDS={flat:['Flat','none','1px solid transparent','10px'],soft:['Soft shadow','0 4px 14px rgba(0,0,0,.12)','1px solid transparent','16px'],line:['Outlined','none','1.5px solid var(--line)','10px'],pill:['Round','0 2px 8px rgba(0,0,0,.08)','1px solid transparent','24px']};
-const def={theme:'pop',mode:'dark',accent:null,font:'round',card:'soft'};
+const def={theme:'night',mode:'dark',accent:null,font:'round',card:'soft'};
 const st=document.createElement('style');st.id='looks-css';document.head.append(st);
 const mq=matchMedia('(prefers-color-scheme: dark)');
 function apply(){
