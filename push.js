@@ -1,0 +1,81 @@
+// Optional server push (works when the app is fully closed). OFF until a Worker URL is entered on the "Push" screen.
+// See push-worker/SETUP.md. The app only tells the Worker WHEN to notify; the Worker sends the push.
+// Reads the reminder plan from reminders.js (window.Reminders.plan) and touches nothing else.
+(()=>{
+const P=Planner,KEY='push';
+const load=()=>({url:'',sub:null,quietSync:true,...Store.get(KEY,{})});
+const save=s=>Store.set(KEY,s);
+const hm=t=>{const [h,m]=String(t||'0:0').split(':').map(Number);return h*60+m};
+const ready=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const b64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0));
+const cleanUrl=u=>{u=(u||'').trim().replace(/\/+$/,'');if(u&&!/^https?:\/\//.test(u))u='https://'+u;return u};
+async function api(path,body){
+  const s=load(),r=await fetch(s.url+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;
+}
+// Everything the Worker should send in the next couple of days, built from the same plan the app uses itself.
+function build(){
+  const R=window.Reminders;if(!R||!R.plan||!R.load)return null;
+  const rs=R.load(),now=Date.now();
+  return {
+    items:R.plan(rs,now).filter(c=>c.at>now-3600000).map(c=>{
+      let m=c.kind==='digest'&&R.digest?R.digest(rs,c.day):c.kind==='eve'&&R.evening?R.evening(rs,c.day):{title:c.title,body:c.body};
+      return m?{k:c.tag,t:c.at,title:m.title,body:m.body}:null;
+    }).filter(Boolean).slice(0,100),
+    settings:{tz:Intl.DateTimeFormat().resolvedOptions().timeZone,quietOn:!!rs.quietOn,quietStart:hm(rs.quietStart),quietEnd:hm(rs.quietEnd),cap:4}
+  };
+}
+let last='',timer=0;
+async function sync(force){
+  const s=load();if(!s.url||!s.sub)return;
+  const b=build();if(!b)return;
+  const sig=JSON.stringify(b);if(!force&&sig===last)return;
+  try{await api('/sync',{...s.sub,...b});last=sig}catch(e){if(/unknown subscription/.test(e.message)){save({...s,sub:null})}}
+}
+const soon=()=>{clearTimeout(timer);timer=setTimeout(()=>sync(),1500)};
+async function turnOn(url){
+  if(!ready())throw new Error('Open the app from the Home Screen icon first (iPhone needs iOS 16.4 or newer).');
+  const s={...load(),url:cleanUrl(url)};save(s);
+  if(await Notification.requestPermission()!=='granted')throw new Error('Notifications are blocked. Allow them in iPhone Settings › Notifications › Daily Planner.');
+  const {key}=await api('/vapid');
+  const reg=await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(sub&&sub.options&&sub.options.applicationServerKey&&b64(key).join()!==new Uint8Array(sub.options.applicationServerKey).join()){await sub.unsubscribe();sub=null}
+  sub=sub||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(key)});
+  const b=build()||{settings:{}};
+  const r=await api('/subscribe',{subscription:sub.toJSON(),settings:b.settings});
+  save({...load(),sub:{id:r.id,token:r.token}});last='';await sync(true);
+}
+async function turnOff(){
+  const s=load();
+  try{if(s.sub)await api('/unsubscribe',s.sub)}catch(e){}
+  try{const reg=await navigator.serviceWorker.getRegistration(),sub=reg&&await reg.pushManager.getSubscription();sub&&await sub.unsubscribe()}catch(e){}
+  save({...s,sub:null});
+}
+P.register({id:'push',label:'Push (closed app)',render(el){
+  const s=load(),on=!!s.sub;
+  el.innerHTML=`<div class="ccard"><div class="chead">Reminders when the app is closed</div>
+    <p class="d">Optional. Needs your own free Cloudflare Worker (about 5 minutes, steps in <b>push-worker/SETUP.md</b> in the project). Until you paste its address here, nothing changes.</p>
+    <p class="d">${on?'✅ On. Reminders are sent by your Worker even when the app is closed.':s.url?'Not turned on yet.':'Off.'}</p>
+    <input class="pu" type="url" placeholder="https://daily-planner-push.yourname.workers.dev" style="width:100%;box-sizing:border-box" value="">
+    <button class="pb" style="width:100%;margin-top:8px;padding:12px">${on?'Turn off':'Turn on'}</button>
+    ${on?'<button class="pt" style="width:100%;margin-top:8px;padding:12px">Send a test push</button>':''}
+    <p class="d pm"></p></div>`;
+  const u=el.querySelector('.pu'),m=el.querySelector('.pm');u.value=s.url||'';
+  const say=t=>m.textContent=t;
+  el.querySelector('.pb').onclick=async()=>{
+    say('Working…');
+    try{if(on){await turnOff();say('Turned off.')}else{if(!cleanUrl(u.value))throw new Error('Paste your Worker address first.');await turnOn(u.value);say('Turned on.')}P.features.find(f=>f.id==='push').render(el)}
+    catch(e){say('Could not turn on: '+e.message)}
+  };
+  const t=el.querySelector('.pt');
+  if(t)t.onclick=async()=>{say('Sending…');try{const r=await api('/test',load().sub);say(r.result==='ok'?'Sent. It should arrive in a few seconds.':'The push service did not accept it ('+r.result+').')}catch(e){say('Failed: '+e.message)}};
+}});
+// Keep the Worker's list fresh whenever the app is used.
+const go=()=>{const s=load();if(s.url&&s.sub)soon()};
+addEventListener('load',()=>setTimeout(go,3000));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)sync();else go()});
+setInterval(go,5*60000);
+addEventListener('storage',go);
+window.Push={sync,turnOn,turnOff};
+})();

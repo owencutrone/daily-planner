@@ -139,7 +139,7 @@ async function enable(){
   if(r==='granted')show('Daily Planner','Reminders are on. Your morning summary arrives at '+P.clock(load().digestTime)+'.','welcome');
   return r;
 }
-window.Reminders={check,enable};
+window.Reminders={check,enable,plan,digest,evening,load};
 setInterval(check,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
 addEventListener('pageshow',check);
