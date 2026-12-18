@@ -5,7 +5,7 @@ const menu=document.getElementById('menu'),view=document.getElementById('view'),
 // icon + glow colour for each tab (unknown tabs get a generic one)
 const ICONS={today:['☀️','#ffb020'],calendar:['📅','#ff4d6d'],tasks:['✅','#2ee66b'],events:['🎉','#b061ff'],
   workouts:['💪','#ff7a1a'],classes:['🎓','#3da5ff'],reminders:['🔔','#ffd400'],league:['🏆','#00e0c6'],
-  looks:['🎨','#ff4fd8'],backup:['☁️','#4da3ff']};
+  import:['📥','#00e5ff'],looks:['🎨','#ff4fd8'],backup:['☁️','#4da3ff']};
 function setMenu(open){
   menu.hidden=scrim.hidden=!open;btn.classList.toggle('open',open);btn.setAttribute('aria-expanded',open);
   if(open){const on=menu.querySelector('.on');on&&on.scrollIntoView({block:'nearest'})}

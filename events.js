@@ -15,7 +15,7 @@ Planner.register({
     let events=load(),view='day',cur=new Date(),editing=null;
     const save=()=>Store.set('events',events);
     el.innerHTML=`<div class="ev-bar"><button class="ev-p">‹</button><b class="ev-t"></b><button class="ev-n">›</button></div>
-      <div class="ev-bar"><button class="ev-d">Day</button><button class="ev-m">Month</button><button class="ev-today">Today</button></div>
+      <div class="ev-bar"><button class="ev-d">Day</button><button class="ev-m">Month</button><button class="ev-today">Today</button><button class="ev-imp">📥 Import</button></div>
       <div class="ev-body"></div>
       <h2 class="ev-h">Add event</h2>
       <form class="ev-f"><input class="grow" placeholder="Event title" required>
@@ -66,6 +66,7 @@ Planner.register({
     q('.ev-p').onclick=()=>step(-1);q('.ev-n').onclick=()=>step(1);
     q('.ev-d').onclick=()=>{view='day';draw()};q('.ev-m').onclick=()=>{view='month';draw()};
     q('.ev-today').onclick=()=>{cur=new Date();if(!editing)da.value=key(cur);draw()};
+    q('.ev-imp').onclick=()=>{const b=document.querySelector('#menu [data-id=import]');b&&b.click()};
     q('.ev-c').onclick=reset;
     q('.ev-f').onsubmit=e=>{e.preventDefault();
       const v={title:ti.value.trim(),date:da.value,start:st.value,end:en.value,notes:no.value.trim()};
