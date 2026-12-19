@@ -7,7 +7,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const time=s=>new Date(s).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 const feat=id=>Planner.features.find(f=>f.id===id);
 const due=id=>{const f=feat(id);try{return f&&f.dueItems?f.dueItems():[]}catch(e){return []}};
-const KIND={Event:'e',Task:'t',Assignment:'a','Workout plan':'w'};
+const KIND={Event:'e',Task:'t',Assignment:'a','Workout plan':'w',Birthday:'b'};
 // One pass over all data -> {'YYYY-MM-DD':[items]}; much faster than asking per day (Year view has 365 days).
 function buildIndex(cur){
   const m={},add=(k,o)=>(m[k]=m[k]||[]).push(o);
@@ -20,6 +20,7 @@ function buildIndex(cur){
   });
   due('classes').forEach(a=>add(a.due.slice(0,10),{t:a.title,s:'Due',kind:'Assignment',o:'99'}));
   due('workouts').forEach(w=>add(w.due.slice(0,10),{t:w.title.replace(/^Workout: /,''),s:'Planned',kind:'Workout plan',o:'08'}));
+  if(window.Birthdays)Birthdays.inRange(`${y-1}-01-01`,`${y+1}-12-31`).forEach(x=>add(x.day,{t:Birthdays.label(x),s:'Birthday',kind:'Birthday',o:'00'}));
   Object.values(m).forEach(a=>a.sort((x,y)=>x.o<y.o?-1:1));
   return m;
 }
@@ -37,7 +38,7 @@ Planner.register({
 .cal-d.today{border-color:var(--ac)}.cal-d.sel{background:var(--line)!important}
 .cal-d.won{background:linear-gradient(135deg,var(--ac),var(--ac2))!important;color:var(--on,#fff)!important;font-weight:700}
 .cal-dots{display:flex;gap:3px;height:6px;margin-top:3px}.cal-dots u{width:5px;height:5px;border-radius:50%;background:var(--ac2)}
-.cal-dots u.t{background:var(--ac)}.cal-dots u.a{background:var(--mute)}.cal-dots u.w{background:var(--ac)}.cal-d.won .cal-dots u{background:var(--on,#fff)}
+.cal-dots u.t{background:var(--ac)}.cal-dots u.b{background:#ff6fb5}.cal-dots u.a{background:var(--mute)}.cal-dots u.w{background:var(--ac)}.cal-d.won .cal-dots u{background:var(--on,#fff)}
 .cal-yr{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;touch-action:pan-y}
 .cal-ym{background:var(--card)!important;color:var(--text)!important;border:1.5px solid transparent;border-radius:12px;padding:6px 5px 7px;box-shadow:none;text-align:left}
 .cal-ym.now{border-color:var(--ac)}.cal-ym b{display:block;font-size:13px;color:var(--ac);margin:0 0 3px 2px}

@@ -24,7 +24,7 @@ function build(){
     items:R.plan(rs,now,7).filter(c=>c.at>now-3600000&&!(R.state().sent||{})[c.tag]&&!R.quiet(rs,c.at)).map(c=>{
       let m=c.kind==='digest'&&R.digest?R.digest(rs,c.day):c.kind==='eve'&&R.evening?R.evening(rs,c.day):{title:c.title,body:c.body};
       // u = give up after this time (never a stale "starts in an hour" two hours late); e = digest/evening, exempt from the daily cap.
-      return m?{k:c.tag,t:c.at,u:c.until||c.at+(R.GRACE||10800000),e:c.kind==='digest'||c.kind==='eve'?1:0,title:m.title,body:m.body}:null;
+      return m?{k:c.tag,t:c.at,u:c.until||c.at+(R.GRACE||10800000),e:c.kind==='digest'||c.kind==='eve'||c.kind==='bday'?1:0,title:m.title,body:m.body}:null;
     }).filter(Boolean).slice(0,140),
     settings:{tz:Intl.DateTimeFormat().resolvedOptions().timeZone,quietOn:!!rs.quietOn,quietStart:hm(rs.quietStart),quietEnd:hm(rs.quietEnd),cap:4}
   };
@@ -118,5 +118,5 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)sync();else
 setInterval(go,5*60000);
 addEventListener('storage',go);
 addEventListener('online',go);
-window.Push={sync,turnOn,turnOff,waiting,testResult,errorText};
+window.Push={sync,turnOn,turnOff,waiting,testResult,errorText,build};
 })();

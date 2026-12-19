@@ -63,6 +63,12 @@ function parse(text,now,classes,forced){
   let s=String(text||'').replace(/\s+/g,' ').trim();
   const out={kind:'task',title:'',date:null,time:null,end:null,repeat:null,classId:null,className:'',notes,empty:!s,dateWords:false};
   if(!s)return out;
+  // "sam bday march 29" -> a yearly birthday on the Birthdays tab (unless Task/Event is picked)
+  const BT=typeof window!=='undefined'&&window.BirthdayText,bd=BT&&(!forced||forced==='birthday')&&BT.parse(s);
+  if(bd){
+    const B=window.Birthdays&&window.Birthdays.core;
+    return {...out,kind:'birthday',title:bd.name,bd,date:B?B.next(bd,dk(now)).day:null,maybeBday:true};
+  }
   let f=/^(task|todo|event|assignment|homework)\s*:\s*/i.exec(s);
   if(f){s=s.slice(f[0].length);forced=forced||(/^e/i.test(f[1])?'event':/^(a|h)/i.test(f[1])?'assignment':'task')}
   s=s.replace(/^(?:remind me to|remember to|don'?t forget to|i need to|need to)\s+/i,'');
@@ -124,6 +130,7 @@ function parse(text,now,classes,forced){
   if(kind==='assignment'&&!out.date){out.date=null}
   if(kind==='assignment'&&out.time){out.time=null;out.end=null}
   out.title=title;
+  if(BT&&BT.parse(text))out.maybeBday=true;   // shows the Birthday button so it can be switched back
   return out;
 }
 
@@ -144,6 +151,8 @@ function repeatText(r){
   return n?'Every '+n+' '+u+'s':'Every '+u;
 }
 function when(r,now){
+  if(r.kind==='birthday'&&r.bd){const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return 'Every year on '+M[r.bd.m-1]+' '+r.bd.d+(r.bd.y?' (born '+r.bd.y+')':'')+' \u00b7 reminder the day before'}
   const bits=[];
   if(r.date)bits.push(fmtDate(r.date,now));
   if(r.time)bits.push(clock(r.time)+(r.end?' \u2013 '+clock(r.end):''));
@@ -151,7 +160,7 @@ function when(r,now){
   else if(r.kind==='task'&&r.date)bits.push('no set time');
   return bits.join(' \u00b7 ')||(r.kind==='assignment'?'Pick a due date':'No date');
 }
-const KIND={task:['\u2705','Task'],event:['\ud83c\udf89','Event'],assignment:['\ud83c\udf93','Assignment']};
+const KIND={task:['\u2705','Task'],event:['\ud83c\udf89','Event'],assignment:['\ud83c\udf93','Assignment'],birthday:['\ud83c\udf82','Birthday']};
 function describe(r,now){
   if(r.empty)return '';
   let t=KIND[r.kind][0]+' '+KIND[r.kind][1]+' \u00b7 '+(r.title||'(no title)')+' \u00b7 '+when(r,now);
@@ -163,6 +172,7 @@ function describe(r,now){
 // Save the parsed item in the same shape the rest of the app uses.
 function save(r){
   const out={kind:r.kind};
+  if(r.kind==='birthday'&&window.Birthdays){out.item=window.Birthdays.add(r.bd);return out}
   if(r.kind==='event'){
     const ev=Store.get('events',[]);
     const o={id:mkId(),title:r.title,date:r.date||dk(new Date()),start:r.time||'',end:r.end||'',notes:''};
@@ -195,7 +205,7 @@ body.qa-typing #qa-fab,body.qa-nofab #qa-fab{display:none}
 .qa-prev{margin:12px 0 4px;padding:12px 14px;border-radius:14px;background:var(--card2,#232322);min-height:52px;display:flex;flex-direction:column;gap:3px}
 .qa-prev b{font-size:18px;letter-spacing:-.01em;line-height:1.25}.qa-prev span{font-size:14px;color:var(--mute,#8e897f);font-weight:600}
 .qa-prev.empty{color:var(--mute,#8e897f);font-size:15px;justify-content:center}
-.qa-ex[hidden]{display:none}
+.qa-ex[hidden],.qa-kinds button[hidden]{display:none}
 .qa-kinds{display:flex;gap:8px;margin:10px 0}
 .qa-kinds button{flex:1;padding:11px 2px;font-size:14px;white-space:nowrap;border-radius:12px;background:var(--card2,#232322);color:var(--text,#f3eee4);border:2px solid var(--line,#2e2d2b)}
 .qa-kinds button.on{background:var(--ac,#c6ff3d);color:var(--on,#111);border-color:var(--ac,#c6ff3d)}
@@ -219,16 +229,18 @@ document.body.append(fab,scrim,sheet);
 const inp=sheet.querySelector('#qa-in'),prev=sheet.querySelector('#qa-prev'),note=sheet.querySelector('#qa-note'),
   kinds=sheet.querySelector('#qa-kinds'),clsSel=sheet.querySelector('#qa-cls'),add=sheet.querySelector('#qa-add'),ex=sheet.querySelector('#qa-ex');
 let forced=null,cur=null;
-const EXAMPLES=['dentist tomorrow 3pm','essay due fri','gym every mon wed fri 6pm','mom birthday dec 28','call bob in 2 hours'];
+const EXAMPLES=['dentist tomorrow 3pm','essay due fri','gym every mon wed fri 6pm','sam bday march 29','call bob in 2 hours'];
 EXAMPLES.forEach(x=>{const b=document.createElement('button');b.type='button';b.textContent=x;b.onclick=()=>{inp.value=x;update();inp.focus()};ex.append(b)});
-['task','event','assignment'].forEach(k=>{const b=document.createElement('button');b.type='button';b.dataset.k=k;b.textContent=KIND[k][0]+' '+KIND[k][1];
+['task','event','assignment','birthday'].forEach(k=>{const b=document.createElement('button');b.type='button';b.dataset.k=k;b.textContent=KIND[k][0]+' '+KIND[k][1];
   b.onclick=()=>{forced=forced===k?null:k;update()};kinds.append(b)});
 clsSel.onchange=()=>{if(cur)cur.classId=+clsSel.value||clsSel.value};
 function classes(){return Store.get('classes',[])}
 function update(){
   const cl=classes();
   cur=parse(inp.value,new Date(),cl,forced);
-  kinds.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===cur.kind&&!cur.empty));
+  kinds.querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset.k===cur.kind&&!cur.empty);
+    // Birthday only shows for birthday-looking text, and then takes Assignment's place so the row still fits
+    if(b.dataset.k==='birthday')b.hidden=!cur.maybeBday;if(b.dataset.k==='assignment')b.hidden=!!cur.maybeBday});
   prev.className='qa-prev'+(cur.empty?' empty':'');
   prev.innerHTML='';
   if(cur.empty){prev.textContent='Type anything: "dentist tomorrow 3pm"';}

@@ -143,7 +143,8 @@ function check(){
     // The digest already lists today, so item pings that are due at the same moment are folded into it.
     // A heads-up for a later day (custom "1 day before") is not in the digest, so it still goes out on its own.
     const later=c=>c.item&&c.item.day!==dg.day;
-    if(dg){due.forEach(c=>{if(c!==dg&&c.at<=dg.at+GRACE&&c.kind!=='eve'&&!later(c))mark(c.tag)});send=[dg,...due.filter(c=>c.kind==='eve'||(c!==dg&&later(c)))]}
+    const own=c=>c.kind==='eve'||c.kind==='bday';  // birthdays aren't in the digest, so they always go out on their own
+    if(dg){due.forEach(c=>{if(c!==dg&&c.at<=dg.at+GRACE&&!own(c)&&!later(c))mark(c.tag)});send=[dg,...due.filter(c=>own(c)||(c!==dg&&later(c)))]}
     else send=due;
     const rest=send.filter(c=>c.item);
     if(rest.length>2){  // several at once after being away: one combined notification
@@ -151,7 +152,7 @@ function check(){
     }
     send.forEach(c=>{
       mark(c.tag);if(c.combo)c.combo.forEach(x=>mark(x.tag));
-      if(st.count>=CAP)return;
+      if(st.count>=CAP&&c.kind!=='bday')return;  // birthdays are rare and matter: never dropped by the cap
       let m=c.combo?{title:c.combo.length+' reminders',body:c.combo.map(x=>x.title).slice(0,4).join('\n')}
         :c.kind==='digest'?digest(s,todayK):c.kind==='eve'?evening(s,todayK):{title:c.title,body:c.body};
       if(!m)return;
@@ -234,7 +235,7 @@ P.register({
         ${tog('quietOn','Don’t notify me overnight')}
         <div class="rm-sub sub-quietOn">${tim('quietStart','Quiet from')}${tim('quietEnd','Until')}</div>
         <p class="d rm-qs"></p>
-        <p class="d">Also: never more than ${CAP} reminders a day (summaries don’t count), never for finished items, and never the same one twice.</p>
+        <p class="d">Also: never more than ${CAP} reminders a day (summaries and birthdays don’t count), never for finished items, and never the same one twice.</p>
         ${'setAppBadge' in navigator?tog('badge','Show a number on the app icon','How many things are due today or overdue.'):''}</div>
       <div class="ccard rm-card"><div class="chead">Coming up next</div><div class="rm-pv"></div>
         <p class="d">Times are in this phone’s time zone, ${Intl.DateTimeFormat().resolvedOptions().timeZone}.</p></div>
@@ -273,7 +274,7 @@ P.register({
       const c=load(),now=Date.now(),st=state(),tk=P.dayKey(new Date(now));
       const list=plan(c,now).filter(x=>x.at>now&&!quiet(c,x.at)&&!st.sent[x.tag]).slice(0,6);
       const day=ms=>{const k=P.dayKey(new Date(ms));return k===tk?'Today':k===P.addDays(tk,1)?'Tomorrow':new Date(ms).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})};
-      const text=x=>x.kind==='digest'?'Morning summary':x.kind==='eve'?'Evening check-in':x.title+(x.body?' · '+x.body.split('.')[0]:'');
+      const text=x=>x.kind==='digest'?'Morning summary':x.kind==='eve'?'Evening check-in':x.kind==='bday'?x.title:x.title+(x.body?' · '+x.body.split('.')[0]:'');
       q('.rm-pv').innerHTML=list.length?list.map(x=>`<div class="rm-up"><b>${day(x.at)} ${new Date(x.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}</b><span></span></div>`).join(''):'<p class="d">Nothing scheduled right now.</p>';
       q('.rm-pv').querySelectorAll('span').forEach((e,i)=>e.textContent=text(list[i]));
     }

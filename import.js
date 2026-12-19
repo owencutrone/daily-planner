@@ -269,6 +269,16 @@ function parseBlob(text,today,existing){
     let line=raw.replace(/^[\s•*·>\-–—]+|^\d{1,2}[.)]\s+(?=\D)/g,'').trim();
     if(!line)return;
     line=normalize(line);
+    // "sam bday march 29": saved as a yearly birthday (Birthdays tab) instead of a one-time event
+    const BT=typeof window!=='undefined'&&window.BirthdayText,bd=BT&&(BT.parse(raw)||BT.parse(line));
+    if(bd){
+      const B=window.Birthdays&&window.Birthdays.core,t=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
+      const day=B?B.next(bd,t).day:'';
+      const old=(window.Birthdays&&window.Birthdays.load?window.Birthdays.load():[]).find(b=>b.name.toLowerCase()===bd.name.toLowerCase()&&b.m===bd.m&&b.d===bd.d);
+      const dupRow=rows.some(r=>r.kind==='birthday'&&r.bd.name.toLowerCase()===bd.name.toLowerCase()&&r.bd.m===bd.m&&r.bd.d===bd.d);
+      rows.push({text:line,title:bd.name,date:day,start:'',end:'',notes:'',cat:'personal',kind:'birthday',bd,include:!old&&!dupRow,status:old||dupRow?'bdup':'ok'});
+      return;
+    }
     // weekday names right before a date are noise ("Fri, Oct 3"); an ALL-CAPS "SAT" is an exam, not Saturday
     line=line.replace(new RegExp('\\b'+WD+'\\.?,?\\s+(?=(?:'+MON+')\\b|\\d{1,2}[\\/.]\\d|(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)\\b|\\d{1,2}\\s+(?:'+MON+')\\b)','gi'),m=>/^(?:SAT|SUN)\b/.test(m)?m:'');
     // one date and several timed items ("jan 5: dentist @ 3, haircut @ 5", "tomorrow gym 6am and work 9am"):
@@ -344,6 +354,7 @@ const STYLE=`.im-box{width:100%;min-height:42vh;font-size:16px;padding:14px;bord
 .im-h{font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#ffb347;margin:18px 0 8px}
 .im-bar{position:sticky;bottom:0;z-index:5;padding:10px 0 calc(env(safe-area-inset-bottom) + 6px);background:linear-gradient(transparent,var(--bg,#111) 28%)}
 .im-bar .im-big{margin-top:6px}
+.im-bd{margin-top:2px;padding:12px;border-radius:12px;background:rgba(255,111,181,.12);border:1.5px solid #ff6fb5;font-size:14px;line-height:1.4}.im-bd b{display:block;font-size:15px;margin-bottom:4px}.im-bd button{margin-top:10px;padding:10px 14px;font-size:15px;background:var(--card2,#232322);color:var(--text,#f3eee4)}
 .im-ok{padding:14px;border-radius:14px;border:2px solid var(--ac,#c6ff3d);margin-bottom:14px;font-weight:600}`;
 
 Planner.register({
@@ -390,6 +401,18 @@ Planner.register({
         ti.oninput=()=>{r.title=ti.value;upd()};
         box.append(head,grid,chips);
         const note=t=>box.append(mk('div','im-note',t));
+        if(r.kind==='birthday'){
+          chips.remove();tm.closest('label').remove();grid.style.gridTemplateColumns='1fr';ti.placeholder='Name';
+          dt.onchange=()=>{r.date=dt.value;r.dateEdited=true;upd()};
+          const bx=mk('div','im-bd');
+          bx.append(mk('b',null,'🎂 Birthday, every year'));
+          bx.append(mk('div',null,(r.bd.y?'Born '+r.bd.y+'. ':'')+(r.bd.m===2&&r.bd.d===29?'Feb 29: marked on Feb 28 in other years. ':'')+'Goes in Birthdays with a reminder the day before.'));
+          if(r.status==='bdup')bx.append(mk('div','im-note','Already in your Birthdays.'));
+          const ev=mk('button',null,'Save as a one-time event instead');ev.type='button';
+          ev.onclick=()=>{r.kind=null;r.title=r.title.trim()+'\u2019s birthday';r.status='ok';r.include=true;draw()};
+          bx.append(ev);box.append(bx);box.append(mk('div','im-orig','From: '+r.text));
+          return box;
+        }
         if(r.status==='nodate')note(r.fragment?'No date in this line, so it was not made into an event. Pick a date to keep it.':'Couldn\u2019t read that date. Pick one above.');
         if(r.status==='notitle')note('No title found. Type one above.');
         if(r.status==='dup'){
@@ -409,11 +432,18 @@ Planner.register({
       rows.filter(r=>!r.fragment).forEach(r=>el.append(card(r)));
       if(frag.length){el.append(mk('div','im-h','Not added: no date in these lines'));frag.forEach(r=>el.append(card(r)))}
       addB.onclick=()=>{
-        const ev=Store.get('events',[]),base=Date.now();let c=0;
+        const ev=Store.get('events',[]),base=Date.now();let c=0,nb=0;
         rows.filter(r=>r.include&&r.date&&r.title).forEach((r,i)=>{
+          if(r.kind==='birthday'&&window.Birthdays){
+            const [,m,d]=r.date.split('-').map(Number),o=r.dateEdited?{name:r.title.trim(),m,d}:{...r.bd,name:r.title.trim()};
+            if(r.dateEdited&&r.bd.y)o.y=r.bd.y;
+            if(!window.Birthdays.core.valid(o))delete o.y;
+            window.Birthdays.add(o);nb++;return}
           ev.push({id:base+i,title:r.title.trim(),date:r.date,start:r.start||'',end:r.end||'',
             notes:[CATS[r.cat][0]+' '+CATS[r.cat][1],r.notes].filter(Boolean).join(' \u00b7 '),cat:r.cat});c++});
-        Store.set('events',ev);rows=[];msg='Added '+c+' event'+(c===1?'':'s')+'! They will show up in your morning summary and as heads-up reminders (see Reminders).';draw();
+        Store.set('events',ev);rows=[];
+        msg=(c?'Added '+c+' event'+(c===1?'':'s')+'! They will show up in your morning summary and as heads-up reminders (see Reminders).':'')+
+          (nb?(c?' ':'')+'Added '+nb+' birthday'+(nb===1?'':'s')+' to Birthdays. You\u2019ll get a reminder the day before, every year.':'');draw();
       };
       const cancel=document.createElement('button');cancel.className='im-big im-alt';cancel.textContent='Start over';
       cancel.onclick=()=>{rows=[];msg='';draw()};
