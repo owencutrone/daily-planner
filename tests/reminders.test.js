@@ -1,6 +1,6 @@
 // Run: node tests/reminders.test.js  (no dependencies). Stress-tests reminder times, DST, quiet hours, window, push build.
-// Runs in the phone's zone (America/Toronto) by re-launching itself with TZ set; other zones are checked per case.
-if(process.env.TZ!=='America/Toronto'){const r=require('child_process').spawnSync(process.execPath,[__filename],{env:{...process.env,TZ:'America/Toronto'},stdio:'inherit'});process.exit(r.status)}
+// Runs in the phone's zone (America/Winnipeg; Manitoba kept UTC-5 all year from Nov 2026, tzdata 2026e) by re-launching itself with TZ set; other zones are checked per case.
+if(process.env.TZ!=='America/Winnipeg'){const r=require('child_process').spawnSync(process.execPath,[__filename],{env:{...process.env,TZ:'America/Winnipeg'},stdio:'inherit'});process.exit(r.status)}
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const load=f=>fs.readFileSync(__dirname+'/../'+f,'utf8');
 function boot(data,nowMs,tzOverride){
@@ -17,23 +17,23 @@ function boot(data,nowMs,tzOverride){
 }
 let n=0;const t=(name,f)=>{try{f();n++;console.log('ok  ',name)}catch(e){console.log('FAIL',name,'\n',e);process.exitCode=1}};
 const at=(y,mo,d,h=0,mi=0)=>new Date(y,mo-1,d,h,mi).getTime();
-const hhmm=ms=>new Date(ms).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'America/Toronto'});
-const day=ms=>new Date(ms).toLocaleDateString('en-CA',{timeZone:'America/Toronto'});
+const hhmm=ms=>new Date(ms).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'America/Winnipeg'});
+const day=ms=>new Date(ms).toLocaleDateString('en-CA',{timeZone:'America/Winnipeg'});
 const ev=(id,date,start)=>({id,title:'E'+id,date,start});
 
-t('digest/evening land at local 8:00 and 20:30 (EST, UTC-5)',()=>{
+t('digest/evening land at local 8:00 and 20:30 (Manitoba time, UTC-5 all year since Nov 2026)',()=>{
   const w=boot({},at(2026,12,19,12)),p=w.Reminders.plan(w.Reminders.load(),at(2026,12,19,12));
   const d=p.find(c=>c.tag==='2026-12-19|digest'),e=p.find(c=>c.tag==='2026-12-19|eve');
   assert.equal(new Date(d.at).toISOString(),'2026-12-19T13:00:00.000Z');
   assert.equal(new Date(e.at).toISOString(),'2026-12-20T01:30:00.000Z');
 });
-t('spring-forward day (Mar 8 2026): 8:00/9:00/20:30 still wall-clock; eve is UTC-4',()=>{
+t('spring-forward day (Mar 8 2026): 8:00/9:00/20:30 still wall-clock; eve is UTC-5',()=>{
   const now=at(2026,3,7,12),w=boot({reminders:{digestOn:false,eveningOn:true},events:[ev(1,'2026-03-08',null)]},now),p=w.Reminders.plan(w.Reminders.load(),now);
-  assert.equal(new Date(boot({events:[]},now).Reminders.plan(boot({},now).Reminders.load(),now).find(c=>c.tag==='2026-03-08|digest').at).toISOString(),'2026-03-08T12:00:00.000Z'); // EDT: 8:00
-  assert.equal(new Date(p.find(c=>c.tag==='2026-03-08|eve').at).toISOString(),'2026-03-09T00:30:00.000Z');
-  assert.equal(new Date(p.find(c=>c.tag.includes('|event1|dayof')).at).toISOString(),'2026-03-08T13:00:00.000Z'); // 9:00 EDT
+  assert.equal(new Date(boot({events:[]},now).Reminders.plan(boot({},now).Reminders.load(),now).find(c=>c.tag==='2026-03-08|digest').at).toISOString(),'2026-03-08T13:00:00.000Z'); // CDT: 8:00
+  assert.equal(new Date(p.find(c=>c.tag==='2026-03-08|eve').at).toISOString(),'2026-03-09T01:30:00.000Z');
+  assert.equal(new Date(p.find(c=>c.tag.includes('|event1|dayof')).at).toISOString(),'2026-03-08T14:00:00.000Z'); // 9:00 CDT
 });
-t('fall-back day (Nov 1 2026): all-day item at 9:00 EST, lead reminder correct across the shift',()=>{
+t('Nov 1 2026 (Manitoba stopped falling back): all-day item at 9:00, lead reminder correct across the shift',()=>{
   const now=at(2026,10,31,12),w=boot({reminders:{digestOn:false},events:[ev(1,'2026-11-01',null),ev(2,'2026-11-01','09:00')]},now),p=w.Reminders.plan(w.Reminders.load(),now);
   assert.equal(hhmm(p.find(c=>c.tag.includes('|event1|dayof')).at),'09:00');
   assert.equal(hhmm(p.find(c=>c.tag.includes('|event2|lead')).at),'08:00');
@@ -119,5 +119,19 @@ t('check(): a "2 days before" ping due next to the morning summary is still sent
   w.Reminders.check();const st=JSON.parse(w._m.get('planner.remstate.v1'));
   assert(st.sent['2026-12-19|digest']);assert(Object.keys(st.sent).some(k=>k.includes('task7|own')));
   assert.equal(st.count,2); // digest + Rent heads-up; the 9:00 lead for today's 10:00 task is folded into the digest
+});
+t('time zone comes from the phone, Winnipeg when the phone does not say',()=>{
+  const w=boot({},at(2026,12,19,12));assert.equal(w.Reminders.tz(),'America/Winnipeg');
+  const I=vm.runInContext('Intl',w),RI=I.DateTimeFormat;
+  try{
+    I.DateTimeFormat=function(...a){const f=new RI(...a);if(!a.length)return {resolvedOptions:()=>({timeZone:'Europe/Paris'})};return f};
+    assert.equal(w.Reminders.tz(),'Europe/Paris');
+    I.DateTimeFormat=function(...a){if(!a.length)return {resolvedOptions:()=>({})};return new RI(...a)};
+    assert.equal(w.Reminders.tz(),'America/Winnipeg');
+    I.DateTimeFormat=function(...a){if(!a.length)return {resolvedOptions:()=>({timeZone:'UTC'})};return new RI(...a)};
+    assert.equal(w.Reminders.tz(),'America/Winnipeg');
+    I.DateTimeFormat=function(...a){if(!a.length)throw new Error('no Intl');return new RI(...a)};
+    assert.equal(w.Reminders.tz(),'America/Winnipeg');
+  }finally{I.DateTimeFormat=RI}
 });
 console.log(n+' passed');

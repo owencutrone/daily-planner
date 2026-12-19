@@ -68,9 +68,19 @@ Planner.register({
       x.onclick=async()=>{
         let scope='all';
         if(t.repeat){scope=await R().choose('Delete “'+t.title+'”');if(!scope)return}
+        const before=JSON.stringify(tasks);
         R().remove({list:tasks,item:t,occDay:day,scope,startOf:dayOf});
-        save();if(editing&&editing.t===t)reset();draw()};
-      li.append(cb,box,x);return li;
+        save();if(editing&&editing.t===t)reset();draw();window.Reminders&&Reminders.check();
+        window.Undo&&Undo.show('Deleted “'+t.title+'”',()=>{tasks=JSON.parse(before);save();draw();window.Reminders&&Reminders.check()})};
+      li.append(cb,box);
+      // One tap to push a one-off task that is due today (or overdue) to tomorrow, same time of day.
+      if(!done&&!t.repeat&&day&&day<=today){
+        const m=document.createElement('button');m.className='x tk-tm';m.textContent='⏭';m.title='Move to tomorrow';m.setAttribute('aria-label','Move to tomorrow');
+        m.onclick=()=>{const old=t.due;t.due=Planner.addDays(today,1)+t.due.slice(10);save();draw();window.Reminders&&Reminders.check();
+          window.Undo&&Undo.show('Moved to tomorrow: '+t.title,()=>{const k=tasks.find(x=>x.id===t.id);if(k){k.due=old;save();draw();window.Reminders&&Reminders.check()}})};
+        li.append(m);
+      }
+      li.append(x);return li;
     };
     const draw=()=>{
       const lz=Planner.lazy(el);   // long lists draw as you scroll toward them
