@@ -45,14 +45,22 @@ function parseDate(q,now){
   return null;
 }
 
+// Repeating items are indexed once (not once per day). day = next occurrence, rule/start let date filters ask "does it fall in this range?"
+const RC=()=>typeof Recurrence!=='undefined'?Recurrence:(typeof window!=='undefined'?window.Recurrence:null);
+function rep(it,rule,start){
+  const R=RC(),r=R&&R.norm(rule);if(!r||!start)return it;
+  const t=dk(new Date()),nx=R.occurrences(r,start,t,R.addDays(t,800))[0];
+  it.rule=r;it.start=start;it.rep=R.label(r,start);it.done=false;if(nx)it.day=nx;return it;
+}
+const has=(it,a,b)=>it.rule?RC().occurrences(it.rule,it.start,a,b).length>0:!!it.day&&it.day>=a&&it.day<=b;
 function stamp(it){it.h=((it.title||'')+' \u0001 '+(it.sub||'')+' \u0001 '+(it.notes||'')).toLowerCase();it.t=(it.title||'').toLowerCase();return it}
 // Turn the stored data into one flat, pre-lowercased list. data = {tasks,events,classes,workoutinfo}
 function buildIndex(d){
   const out=[];const tasks=d.tasks||[],events=d.events||[],classes=d.classes||[],wi=d.workoutinfo||{};
   for(let i=0;i<tasks.length;i++){const t=tasks[i];if(!t||t.title==null)continue;
-    out.push(stamp({type:'task',tab:'tasks',title:String(t.title),notes:t.notes?String(t.notes):'',day:t.due?String(t.due).slice(0,10):null,time:t.due&&String(t.due).length>10?String(t.due).slice(11,16):null,done:!!t.done,id:t.id}))}
+    out.push(stamp({type:'task',tab:'tasks',title:String(t.title),notes:t.notes?String(t.notes):'',day:t.due?String(t.due).slice(0,10):null,time:t.due&&String(t.due).length>10?String(t.due).slice(11,16):null,done:!!t.done,id:t.id}));if(t.repeat&&t.due)rep(out[out.length-1],t.repeat,String(t.due).slice(0,10))}
   for(let i=0;i<events.length;i++){const e=events[i];if(!e||e.title==null)continue;
-    out.push(stamp({type:e.cat?'imported':'event',tab:e.cat?'events':'events',title:String(e.title),notes:e.notes?String(e.notes):'',day:e.date||null,time:e.start||null,end:e.end||null,done:false,id:e.id}))}
+    out.push(stamp({type:e.cat?'imported':'event',tab:e.cat?'events':'events',title:String(e.title),notes:e.notes?String(e.notes):'',day:e.date||null,time:e.start||null,end:e.end||null,done:false,id:e.id}));if(e.repeat&&e.date)rep(out[out.length-1],e.repeat,e.date)}
   for(let i=0;i<classes.length;i++){const c=classes[i];if(!c)continue;const as=c.assignments||[];
     for(let j=0;j<as.length;j++){const a=as[j];if(!a||a.title==null)continue;
       out.push(stamp({type:'class',tab:'classes',title:String(a.title),sub:String(c.name||''),notes:a.grade?'grade '+a.grade:'',day:a.due||null,done:!!a.done,id:a.id}))}}
@@ -76,8 +84,8 @@ function run(idx,q,f,now){
     const it=idx[i];
     if(f.type&&f.type!=='all'&&it.type!==f.type)continue;
     switch(f.when){
-      case'today':if(it.day!==today)continue;break;
-      case'week':if(!it.day||it.day<mon||it.day>sun)continue;break;
+      case'today':if(!has(it,today,today))continue;break;
+      case'week':if(!has(it,mon,sun))continue;break;
       case'overdue':if(it.done||!it.day||it.day>=today||(it.type!=='task'&&it.type!=='class'))continue;break;
       case'done':if(!it.done)continue;break;
     }
@@ -85,7 +93,7 @@ function run(idx,q,f,now){
     if(words.length){
       let ok=true,tm=0;for(let w=0;w<words.length;w++){const x=words[w];if(it.h.indexOf(x)<0){ok=false;break}if(it.t.indexOf(x)>=0)tm++}
       if(ok)score=10+tm*5+(it.t.startsWith(words[0])?3:0);
-      if(!ok&&dp&&it.day&&it.day>=dp.from&&it.day<=dp.to){
+      if(!ok&&dp&&has(it,dp.from,dp.to)){
         let ok2=true;for(let w=0;w<rw.length;w++)if(it.h.indexOf(rw[w])<0){ok2=false;break}
         if(ok2)score=8;
       }
@@ -198,6 +206,7 @@ Planner.register({id:'search',label:'Search',render(el){
         const li=mk('li',(it.done?'done ':'')+(!it.done&&it.day&&it.day<today&&(it.type==='task'||it.type==='class')?'over':''));
         const t=mk('div','t');hl(t,it.title,res.words);
         const d=mk('div','d');const dt=mk('span','dt',dayLabel(it,today));d.append(dt);
+        if(it.rep){d.append(document.createTextNode(' · 🔁 '+it.rep))}
         if(it.sub){d.append(document.createTextNode(' · '));const s=mk('span');hl(s,it.sub,res.words);d.append(s)}
         if(it.notes){d.append(document.createTextNode(' · '));const s=mk('span');hl(s,it.notes.length>90?it.notes.slice(0,90)+'…':it.notes,res.words);d.append(s)}
         t.append(d);li.append(t);
