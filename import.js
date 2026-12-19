@@ -7,14 +7,30 @@ const MON='jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(
 const MI=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 const monNum=s=>MI.indexOf(s.slice(0,3).toLowerCase())+1;
 const WD='(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?';
-// Each pattern: regex + how to read its groups into {m,d,y}.
+const WDN=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const WDI=s=>['sun','mon','tue','wed','thu','fri','sat'].indexOf(s.slice(0,3).toLowerCase());
+const WDRE='(?:sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nes(?:day)?)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:ur(?:day)?)?)';
+const addD=(t,n)=>{const d=new Date(t.getFullYear(),t.getMonth(),t.getDate()+n);return {y:d.getFullYear(),m:d.getMonth()+1,d:d.getDate()}};
+// Each pattern: regex + how to read its groups into {m,d,y} (get gets the match and today's date).
+// ok(g) can reject a match (e.g. the word "sat" in "SAT exam").
 const PATS=[
   {re:new RegExp('\\b(\\d{4})-(\\d{1,2})-(\\d{1,2})\\b','gi'),get:g=>({y:+g[1],m:+g[2],d:+g[3]})},
-  {re:new RegExp('\\b('+MON+')\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*:)(?:,?\\s*(\\d{4})\\b)?','gi'),get:g=>({m:monNum(g[1]),d:+g[2],y:g[3]?+g[3]:undefined}),mon:true},
-  {re:new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?('+MON+')\\b\\.?(?:,?\\s*(\\d{4})\\b)?','gi'),get:g=>({m:monNum(g[2]),d:+g[1],y:g[3]?+g[3]:undefined})},
-  {re:/(?<![\d\/.])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?![\d\/])/g,get:g=>({m:+g[1],d:+g[2],y:g[3]?(g[3].length===2?2000+ +g[3]:+g[3]):undefined})}
+  {re:new RegExp('\\b('+MON+')\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*:\\s*\\d)(?:,?\\s*(\\d{4})\\b)?','gi'),get:g=>({m:monNum(g[1]),d:+g[2],y:g[3]?+g[3]:undefined}),mon:true},
+  {re:new RegExp('(?<!(?:\\bat|@)\\s*)\\b(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?('+MON+')\\b\\.?(?:,?\\s*(\\d{4})\\b)?','gi'),get:g=>({m:monNum(g[2]),d:+g[1],y:g[3]?+g[3]:undefined})},
+  {re:/(?<![\d\/.])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?![\d\/])/g,get:g=>({m:+g[1],d:+g[2],y:g[3]?(g[3].length===2?2000+ +g[3]:+g[3]):undefined})},
+  // relative words
+  {re:/\b(?:day\s+after\s+tomorrow|today|tonight|tonite|tom+or+ow|tmrw?|tmr)\b/gi,get:(g,t)=>{const w=g[0].toLowerCase();return addD(t,/after/.test(w)?2:/^t(om|m)/.test(w)?1:0)}},
+  {re:/\bnext\s+week\b/gi,get:(g,t)=>addD(t,7)},
+  {re:/\b(?:this\s+)?weekend\b/gi,get:(g,t)=>addD(t,(6-t.getDay()+7)%7||7)},
+  {re:/\b(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b(?!\s*(?:of\s+)?(?:'+MON+')\b)(?!\s*[ap]\.?m)/gi,
+    get:(g,t)=>{const d=+g[1];let y=t.getFullYear(),m=t.getMonth()+1;if(d<t.getDate()){m++;if(m>12){m=1;y++}}return {y,m,d}},ok:g=>+g[1]>=1&&+g[1]<=31},
+  {re:new RegExp('\\b(?:(next|this|on|coming)\\s+)?('+WDRE+')\\b','gi'),
+    ok:g=>!(/^(?:sat|sun)$/i.test(g[2])&&!g[1])&&!(/^[A-Z]{3}$/.test(g[2])),
+    get:(g,t)=>{
+      let diff=(WDI(g[2])-t.getDay()+7)%7||7;
+      if(g[1]&&/^next$/i.test(g[1])&&((t.getDay()+6)%7)+diff<7)diff+=7;
+      return addD(t,diff);}}
 ];
-const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const valid=(y,m,d)=>{const t=new Date(y,m-1,d);return t.getFullYear()===y&&t.getMonth()===m-1&&t.getDate()===d};
 // No year given: nearest upcoming occurrence (today counts).
 function withYear(p,today,after){
@@ -30,29 +46,37 @@ function withYear(p,today,after){
   }
   return {y,m:p.m,d:p.d,ok:p.m>=1&&p.m<=12&&valid(y,p.m,p.d)};
 }
-// Earliest single date at/after position `from`. Returns {i,end,p,mon} or null.
-function nextDate(s,from){
+const RANGE=/^\s*(?:-|–|—|to|through|thru|until)\s*/i;
+// Earliest single date at/after position `from` (a pattern's ok() can veto a match).
+function nextDate(s,from,today){
   let best=null;
-  PATS.forEach(P=>{P.re.lastIndex=from;const g=P.re.exec(s);
+  PATS.forEach(P=>{P.re.lastIndex=from;let g;
+    while((g=P.re.exec(s))){if(P.ok&&!P.ok(g)){if(g[0].length===0)P.re.lastIndex++;continue}break}
     if(g&&(!best||g.index<best.i||(g.index===best.i&&g[0].length>best.end-best.i)))
-      best={i:g.index,end:g.index+g[0].length,p:P.get(g),mon:!!P.mon}});
+      best={i:g.index,end:g.index+g[0].length,p:P.get(g,today),mon:!!P.mon}});
   return best;
 }
-const RANGE=/^\s*(?:-|–|—|to|through|thru|until)\s*/i;
-// All date "clusters" (single date or range) in a string.
+// All date "clusters" (single date, range, or a list like "feb 3, 10 and 17") in a string.
 function findDates(s,today){
   const out=[];let pos=0,f;
-  while((f=nextDate(s,pos))){
+  while((f=nextDate(s,pos,today))){
     let end=f.end,a=withYear(f.p,today),b=null;
     const r=RANGE.exec(s.slice(end));
     if(r){
       const rest=s.slice(end+r[0].length);
-      const n=nextDate(rest,0);
+      const n=nextDate(rest,0,today);
       if(n&&n.i===0){b=withYear(n.p,today,a.ok?a:null);end+=r[0].length+n.end}
       else if(f.mon){const m=/^(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*[:\/]|\s*(?:am|pm|a\.m|p\.m))/i.exec(rest);
         if(m&&+m[1]>f.p.d){b={y:a.y,m:a.m,d:+m[1],ok:valid(a.y,a.m,+m[1])};end+=r[0].length+m[0].length}}
     }
     out.push({i:f.i,end,a,b});pos=end;
+    // "feb 3, 10 and 17": more days of the same month, each becomes its own date
+    if(f.mon&&a.ok&&!b){let m;
+      const L=/^(\s*(?:,|and|&)\s*(?:and\s+)?)(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:[:\/\d]|[ap]\.?m\b|(?:of\s+)?(?:MONX)\b))/i;
+      const LL=new RegExp(L.source.replace('MONX',MON),'i');
+      while((m=LL.exec(s.slice(pos)))&&+m[2]>=1&&+m[2]<=31){
+        out.push({i:pos,end:pos+m[0].length,a:{y:a.y,m:a.m,d:+m[2],ok:valid(a.y,a.m,+m[2])},b:null});pos+=m[0].length}
+    }
   }
   return out;
 }
@@ -73,10 +97,10 @@ function pullTime(s){
 }
 const CATS={
   exam:['🧪','Exam',/\b(exam|midterm|mid-term|final|quiz|test|assessment)s?\b/i],
-  class:['📚','Class / assignment',/\b(due|paper|homework|hw|assignment|project|lab|essay|reading|lecture|class|syllabus|submit|submission|presentation|discussion|chapter|report|problem set|pset)s?\b/i],
-  workout:['💪','Workout',/\b(gym|workout|run|running|lift|lifting|practice|training|yoga|swim|swimming|hike|cardio|game|match|race|5k|10k)\b/i],
-  work:['💼','Work',/\b(shift|work|meeting|interview|client|standup|office|conference|call|review|deadline|appointment|payroll|schedule)\b/i],
-  personal:['🎉','Personal',/./]
+  class:['📚','Class',/\b(due|paper|homework|hw|assignment|project|lab|essay|reading|lecture|class|syllabus|submit|submission|presentation|discussion|report|problem set|pset)s?\b/i],
+  workout:['💪','Workout',/\b(gym|workout|run|running|lift|lifting|yoga|swim|swimming|hike|cardio|5k|10k)\b/i],
+  work:['💼','Work',/\b(shift|work|meeting|interview|client|standup|office|conference|appointment|payroll)\b/i],
+  personal:['🎉','Event',/./]
 };
 const catOf=t=>Object.keys(CATS).find(k=>CATS[k][2].test(t));
 const JOIN='(?:as\\s*well\\s+as|and\\s+also|and|also|plus|then|&|along\\s+with)';
@@ -91,30 +115,113 @@ function fixTitle(t){
 }
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
 
-// Split one line into pieces that each hold one date cluster (+ its text).
-function pieces(line,today){
-  const ds=findDates(line,today);
-  if(ds.length<2)return [line];
-  let segs=line.split(/,(?!\s*\d{4}\b)/);
-  const has=s=>findDates(s,today).length>0;
-  const out=[];let pending='';
-  segs.forEach(sg=>{
-    if(has(sg)){out.push(pending?pending+' '+sg:sg);pending=''}
-    else if(out.length&&!pending)out[out.length-1]+=' '+sg;
-    else pending+=(pending?' ':'')+sg;
-  });
-  if(pending)out.length?out[out.length-1]+=' '+pending:out.push(pending);
-  // still several dates in one piece (no commas): cut at each date
-  const res=[];
-  out.forEach(sg=>{
-    const d=findDates(sg,today);
-    if(d.length<2){res.push(sg);return}
-    const cuts=d[0].i>0?d.map(x=>x.end):d.map(x=>x.i).slice(1);
-    let last=0;cuts.forEach(c=>{if(c>last&&c<sg.length){res.push(sg.slice(last,c));last=c}});
-    res.push(sg.slice(last));
-  });
-  return res.filter(x=>x.trim());
+// ---- times: "3pm", "3:30 pm", "15:00", "6-8pm", "noon", "at 7" (attached to the nearest date) ----
+const BARE=/(?:\bat|@)\s*(\d{1,2})(?::(\d{2}))?(?:\s*o.?clock)?\b(?!\s*(?:\/|-\s*\d|st\b|nd\b|rd\b|th\b|[ap]\.?m\b))/gi;
+const EVENING=/\b(dinner|party|movie|game|concert|show|night|date|drinks|bar|supper)\b/i;
+function findTimes(s,title){
+  const out=[];let w=s;
+  const blank=(i,e)=>{w=w.slice(0,i)+' '.repeat(e-i)+w.slice(e)};
+  const add=(g,start,end,guess)=>{
+    let i=g.index;const m=/(?:\b(?:at|@|from|around|starting|starts)\s*|@\s*)$/i.exec(s.slice(0,i));if(m)i-=m[0].length;
+    out.push({i,end:g.index+g[0].length,start,endT:end||'',guess:guess||''});blank(i,g.index+g[0].length)};
+  let g;
+  const H=/\b([01]?\d|2[0-3]):([0-5]\d)\s*(?:-|–|—|to)\s*([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*[ap]\.?m)/gi;
+  while((g=H.exec(w))){const a=hhmm(g[1],g[2]),b=hhmm(g[3],g[4]);if(a)add(g,a,b)}
+  const T=new RegExp(TIME.source,'gi');
+  while((g=T.exec(w))){let start,end='';
+    if(g[4]){const ap2=g[6],ap1=g[3]||ap2;start=hhmm(g[1],g[2],ap1);end=hhmm(g[4],g[5],ap2);
+      if(start&&end&&start>end&&!g[3]){start=hhmm(g[1],g[2],/^p/i.test(ap2)?'am':'pm')||start}}
+    else if(g[7])start=hhmm(g[7],g[8],g[9]);else start=hhmm(g[10],g[11]);
+    if(start)add(g,start,end)}
+  const N=/\b(?:12\s+)?(noon|midnight)\b/gi;
+  while((g=N.exec(w)))add(g,/^n/i.test(g[1])?'12:00':'00:00');
+  BARE.lastIndex=0;
+  while((g=BARE.exec(w))){let h=+g[1];if(h<1||h>12)continue;
+    const pm=h===12||h<=6||(h>=7&&EVENING.test(title));
+    const st=hhmm(h,g[2],pm?'pm':'am');
+    if(st)add(g,st,'',h>=7&&h<12?'Assumed '+h+(pm?' PM':' AM')+'. Check the time':'')}
+  return out;
 }
+// Fix common typos in month and weekday names before parsing.
+function lev(a,b){const d=[];for(let i=0;i<=a.length;i++){d[i]=[i];}for(let j=1;j<=b.length;j++)d[0][j]=j;
+  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length]}
+const MFULL=['january','february','march','april','may','june','july','august','september','october','november','december'];
+const NUMW={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12};
+const NW=Object.keys(NUMW).join('|');
+function numWords(line){
+  const mins={'thirty':':30',"fifteen":':15','forty-five':':45','fortyfive':':45','forty five':':45'};
+  return line
+    .replace(new RegExp('\\b('+NW+')\\s+(thirty|fifteen|forty[- ]?five)\\b(?=\\s*(?:[ap]\\.?m\\b|o.?clock|\\s|$))','gi'),(m,w,x)=>NUMW[w.toLowerCase()]+mins[x.toLowerCase().replace(/\s+/,' ').replace('-',x.includes('-')?'-':' ')]||m)
+    .replace(new RegExp('\\b('+NW+')\\b(?=\\s*(?:[ap]\\.?m\\b|o.?clock))','gi'),(m,w)=>NUMW[w.toLowerCase()])
+    .replace(new RegExp('\\b(at|@)\\s*('+NW+')\\b','gi'),(m,a,w)=>a+' '+NUMW[w.toLowerCase()]);
+}
+function normalize(line){
+  line=numWords(line);
+  return line.replace(/[A-Za-z]{4,10}/g,(w,off,str)=>{
+    const lw=w.toLowerCase();
+    if(MFULL.includes(lw)||WDN.includes(lw))return w;
+    const thr=lw.length>=7?2:1;
+    const near=(arr)=>arr.find(x=>x[0]===lw[0]&&Math.abs(x.length-lw.length)<=2&&lev(lw,x)<=thr);
+    const after=str.slice(off+w.length),before=str.slice(0,off);
+    if(/^\s*\d{1,2}\b/.test(after)||/\d(?:st|nd|rd|th)?\s*(?:of\s+)?$/i.test(before)){const m=near(MFULL);if(m)return m}
+    if(lw.length>=5){const d=near(WDN);if(d)return d}
+    return w;
+  });
+}
+const SEP='(?:as\\s*well\\s+as|aswell\\s+as|and\\s+also|and|also|plus|then|along\\s+with|&|,|;)';
+const STRONG=/\s*(?:as\s*well\s+as|aswell\s+as|and\s+also|also|plus|then|along\s+with|&|,|;)\s+/i;
+const JSTART=new RegExp('^[\\s\\-–—:|]*'+SEP+'(?![a-z])\\s*','i');
+const JEND=new RegExp('\\s*(?<![a-z])'+SEP+'[\\s\\-–—:|]*$','i');
+const hasWord=s=>/[a-z0-9]/i.test(s.replace(/\b(?:as\s*well\s+as|aswell\s+as|and|also|plus|then|on|at|by|from|the)\b/gi,''));
+// Split `line` into one piece per date. Returns [{lead,trail,cluster,time,text}].
+function segment(line,today){
+  const ds=findDates(line,today).filter(x=>x);
+  if(!ds.length)return [];
+  // times (search with dates blanked so their digits are not read as times)
+  let masked=line;ds.slice().reverse().forEach(d=>{masked=masked.slice(0,d.i)+' '.repeat(d.end-d.i)+masked.slice(d.end)});
+  const times=findTimes(masked,line.replace(/\d/g,''));
+  const sepIn=x=>new RegExp('(?:^|\\s)'+SEP+'(?:\\s|$)','i').test(x);
+  const dist=(t,c)=>t.i>=c.end?t.i-c.end+(sepIn(line.slice(c.end,t.i))?100:0):c.i>=t.end?c.i-t.end+(sepIn(line.slice(t.end,c.i))?100:0):0;
+  ds.forEach(d=>d.time=null);
+  const used=[];
+  times.forEach(t=>{let bi=0,bd=1e9;ds.forEach((c,k)=>{const x=dist(t,c);if(x<bd){bd=x;bi=k}});
+    if(!ds[bi].time){ds[bi].time=t;used.push(t)}});
+  // text between dates, with used times taken out
+  const cuts=ds.map(d=>[d.i,d.end]).concat(used.map(t=>[t.i,t.end])).sort((a,b)=>a[0]-b[0]);
+  const isDate=new Set(ds.map(d=>d.i));
+  let F=[''],pos=0;
+  cuts.forEach(([i,e])=>{if(i<pos)return;F[F.length-1]+=line.slice(pos,i);if(isDate.has(i))F.push('');else F[F.length-1]+=' ';pos=e});
+  F[F.length-1]+=line.slice(pos);
+  const n=ds.length,lead=Array(n).fill(''),trail=Array(n).fill(''),gapEmpty=Array(n).fill(false);
+  const f0=F[0].replace(JSTART,'');
+  const titleFirst=hasWord(f0);
+  lead[0]=f0;
+  for(let k=1;k<n;k++){
+    let s=F[k];gapEmpty[k-1]=!hasWord(s);
+    const sm=JSTART.exec(s),em=JEND.exec(s);
+    let left='',right='';
+    if(gapEmpty[k-1]){left='';right=''}
+    else if(sm&&sm[0].trim()||em&&em[0].trim()){
+      let r=s;if(sm&&sm[0].trim())r=r.slice(sm[0].length);const e2=JEND.exec(r);if(e2&&e2[0].trim())r=r.slice(0,e2.index);
+      if(titleFirst)right=r;else left=r;
+    }else{
+      // no joiner at either edge: split at a strong separator inside; "and" alone only when title comes first
+      let m=STRONG.exec(s),at=null;
+      if(m){at=[m.index,m[0].length]}
+      else if(titleFirst){const a=[...s.matchAll(/\s+and\s+/gi)].pop();if(a&&hasWord(s.slice(0,a.index))&&hasWord(s.slice(a.index+a[0].length)))at=[a.index,a[0].length]}
+      if(at){left=s.slice(0,at[0]);right=s.slice(at[0]+at[1])}
+      else if(titleFirst)right=s;else left=s;
+    }
+    trail[k-1]=left;lead[k]=right;
+  }
+  // text after the last date belongs to it
+  trail[n-1]=(F[n]||'').replace(JSTART,'');
+  const rows=ds.map((d,k)=>({cluster:d,time:d.time,lead:lead[k],trail:trail[k],
+    text:[lead[k],line.slice(d.i,d.end).replace(JSTART,''),trail[k]].map(x=>x.trim()).filter(Boolean).join(' ')}));
+  rows.forEach((r,k)=>{r.gapNext=k<n-1&&gapEmpty[k]});
+  return rows;
+}
+const clean=s=>tidy(s.replace(/\(\s*\)|\[\s*\]/g,' ').replace(/\s+(?:on|at|by|from|until|till|the|@)\s*$/i,'').replace(/^\s*(?:on|at|by|from)\s+/i,''));
 
 // text -> rows. `existing` = events already saved (for duplicate detection).
 function parseBlob(text,today,existing){
@@ -124,45 +231,76 @@ function parseBlob(text,today,existing){
   String(text).split(/\r?\n|;/).forEach(raw=>{
     let line=raw.replace(/^[\s•*·>\-–—]+|^\d{1,2}[.)]\s+(?=\D)/g,'').trim();
     if(!line)return;
-    // weekday names right before a date are noise ("Fri, Oct 3")
-    line=line.replace(new RegExp('\\b'+WD+'\\.?,?\\s+(?=(?:'+MON+')\\b|\\d)','gi'),'');
-    pieces(line,today).forEach(pc=>{
-      const orig=pc.trim();if(!orig)return;
-      const ds=findDates(pc,today);
-      const row={text:orig,title:'',date:'',start:'',end:'',notes:'',cat:'personal',include:true,status:'ok'};
-      const d=ds.find(x=>x.a.ok);
-      if(!d){row.include=false;row.status='nodate';row.title=tidy(orig);rows.push(row);return}
+    line=normalize(line);
+    // weekday names right before a date are noise ("Fri, Oct 3"); an ALL-CAPS "SAT" is an exam, not Saturday
+    line=line.replace(new RegExp('\\b'+WD+'\\.?,?\\s+(?=(?:'+MON+')\\b|\\d{1,2}[\\/.]\\d|\\d{1,2}(?:st|nd|rd|th)\\b|\\d{1,2}\\s+(?:'+MON+')\\b)','gi'),m=>/^(?:SAT|SUN)\b/.test(m)?m:'');
+    const pcs=segment(line,today);
+    if(!pcs.length){
+      // A line with no date. If it is only a time ("seven", "at 7pm") it belongs to the item above it;
+      // anything else is kept visible as an unplaced fragment, never turned into a real item.
+      const prev=rows[rows.length-1],lt=findTimes(line,prev?prev.title:'');
+      const rest=lt.reduce((x,t)=>x.slice(0,t.i)+' '.repeat(t.end-t.i)+x.slice(t.end),line);
+      let t=lt.length&&!/[a-z0-9]/i.test(rest)?lt[0]:null;
+      if(!t){const m=new RegExp('^\\s*(?:at\\s+)?(\\d{1,2}|'+NW+')\\s*$','i').exec(line);const h=m&&(NUMW[m[1].toLowerCase()]||+m[1]);if(h>=1&&h<=12)t=findTimes('at '+h,prev?prev.title:'')[0]}
+      if(t&&prev&&prev.date&&!prev.start&&!prev.fragment){prev.start=t.start;prev.end=t.endT;
+        prev.timeNote='Took \u201c'+line.trim()+'\u201d on its own line as the time for this one. Check it'+(t.guess?' ('+t.guess.replace(/\. Check the time/,'')+')':'')+'.';return}
+      rows.push({text:line,title:clean(line),date:'',start:'',end:'',notes:'',cat:'personal',include:false,status:'nodate',fragment:true});return}
+    const titles=pcs.map(p=>clean([p.lead,p.trail].join(' ')));
+    // dates with no words of their own ("final exam dec 21 and dec 22") share their neighbour's title
+    for(let k=pcs.length-2;k>=0;k--)if(!titles[k]&&pcs[k].gapNext)titles[k]=titles[k+1];
+    for(let k=1;k<pcs.length;k++)if(!titles[k]&&pcs[k-1].gapNext)titles[k]=titles[k-1];
+    pcs.forEach((p,k)=>{
+      const d=p.cluster;
+      const row={text:p.text.trim(),title:'',date:'',start:'',end:'',notes:'',cat:'personal',include:true,status:'ok'};
+      if(!d.a.ok){row.include=false;row.status='nodate';row.title=titles[k];rows.push(row);return}
       row.date=d.a.y+'-'+String(d.a.m).padStart(2,'0')+'-'+String(d.a.d).padStart(2,'0');
       if(d.b&&d.b.ok){const e=d.b.y+'-'+String(d.b.m).padStart(2,'0')+'-'+String(d.b.d).padStart(2,'0');
         if(e>row.date)row.notes='Through '+new Date(d.b.y,d.b.m-1,d.b.d).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})}
-      let rest=ds.slice().reverse().reduce((s,x)=>s.slice(0,x.i)+' '+s.slice(x.end),pc);
-      const t=pullTime(rest);rest=t.s;row.start=t.start;row.end=t.end;
-      row.title=tidy(rest);{const f=fixTitle(row.title);row.title=f.t;row.fix=f.note}
+      if(p.time){row.start=p.time.start;row.end=p.time.endT;if(p.time.guess)row.timeNote=p.time.guess}
+      row.title=titles[k];{const f=fixTitle(row.title);row.title=f.t;row.fix=f.note}
       if(!row.title){row.status='notitle';row.include=false}
-      row.cat=catOf(row.title||orig);
-      const k=row.date+'|'+slug(row.title);
-      if(row.title&&seen.has(k)){row.status='dup';row.include=false}
-      seen.add(k);
+      row.cat=catOf(row.title||row.text);
+      const key=row.date+'|'+slug(row.title);
+      if(row.title&&seen.has(key)){row.status='dup';row.include=false;row.dupOf=existing.find(e=>e.date+'|'+slug(e.title)===key)||null}
+      seen.add(key);
       rows.push(row);
     });
   });
   return rows;
 }
 
+// Shared with quickadd.js (same date/time reading for the one-line Quick Add)
+Planner.text={normalize,findDates,findTimes,clean,fixTitle,withYear};
+
 // ---- Optional AI hook: OFF by default and intentionally not built. ----
 // To add a smarter parser later, set Planner.importAI={enabled:true,parse:async text=>rows}
 // where rows have the same shape parseBlob returns. Nothing below calls the network.
 Planner.importAI=Planner.importAI||{enabled:false,parse:null};
 
-const STYLE=`.im-box{width:100%;box-sizing:border-box;min-height:42vh;font-size:16px;padding:12px;border-radius:14px;border:1.5px solid #00e5ff;background:rgba(127,127,127,.12);color:inherit;font-family:inherit;resize:vertical}
-.im-big{width:100%;padding:14px;font-size:18px;font-weight:600;border-radius:14px;margin-top:10px;background:linear-gradient(90deg,#00b8ff,#b061ff);color:#fff;border:0}
-.im-row{border:1px solid rgba(127,127,127,.4);border-radius:14px;padding:10px;margin-bottom:10px;background:rgba(127,127,127,.1)}
-.im-row.off{opacity:.6}.im-row.bad{border-color:#ff9f1a}
-.im-top{display:flex;gap:8px;align-items:center;margin-bottom:8px}.im-top input[type=date]{flex:1;min-width:0}.im-top input[type=time]{width:112px}
-.im-row input[type=text]{width:100%;box-sizing:border-box;margin-bottom:8px}.im-row select{width:100%}
-.im-note{font-size:13px;margin-top:6px;color:#ff9f1a}.im-orig{font-size:12px;opacity:.65;margin-top:4px;word-break:break-word}
-.im-bar{position:sticky;bottom:0;padding:10px 0 4px;background:linear-gradient(transparent,rgba(127,127,127,.0) 0,#0000)}
-.im-ok{padding:14px;border-radius:14px;border:1.5px solid #2ee66b;margin-bottom:12px}`;
+const STYLE=`.im-box{width:100%;min-height:42vh;font-size:16px;padding:14px;border-radius:14px;border:2px solid var(--ac,#c6ff3d);background:var(--card,#1b1b1a);color:inherit;font-family:inherit;resize:vertical}
+.im-big{width:100%;padding:16px;font-size:18px;font-weight:800;border-radius:14px;margin-top:10px;background:var(--ac,#c6ff3d);color:var(--on,#111);border:0}
+.im-big[disabled]{opacity:.4}.im-alt{background:var(--card2,#232322)!important;color:var(--mute,#8e897f)!important}
+.im-sum{font-size:17px;font-weight:700;letter-spacing:-.01em;margin:18px 0 14px}.im-sum span{color:#ff9f1a}
+.im-row{background:var(--card,#1b1b1a);border:2px solid var(--line,#2e2d2b);border-radius:18px;padding:14px;margin-bottom:12px}
+.im-row.off>:not(.im-dup){opacity:.55}.im-row.bad{border-color:#ff9f1a}
+.im-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.im-head input[type=checkbox]{flex:none;width:30px;height:30px;margin:0;padding:0}
+.im-head input[type=text]{flex:1;min-width:0;width:auto;font-size:18px;font-weight:700;padding:12px 14px;margin:0}
+.im-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.im-f{display:flex;flex-direction:column;gap:5px;min-width:0}
+.im-f>span{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mute,#8e897f)}
+.im-f input{display:block;width:100%;min-width:0;max-width:100%;height:50px;margin:0;padding:0 10px;font-size:16px;font-weight:600;text-align:left;-webkit-appearance:none;appearance:none;flex:none}
+.im-chips{display:flex;flex-wrap:wrap;gap:8px}
+.im-chip{padding:9px 13px;font-size:15px;font-weight:700;border-radius:999px;background:var(--card2,#232322);color:var(--text,#f3eee4);border:2px solid var(--line,#2e2d2b)}
+.im-chip.on{background:var(--ac,#c6ff3d);color:var(--on,#111);border-color:var(--ac,#c6ff3d)}
+.im-note{font-size:14px;line-height:1.35;margin-top:10px;color:#ffb347;font-weight:600}
+.im-dup{margin-top:10px;padding:12px;border-radius:12px;background:rgba(255,159,26,.12);border:1.5px solid #ff9f1a;font-size:14px;line-height:1.4}
+.im-dup b{display:block;font-size:15px;margin-bottom:6px}.im-dup button{margin-top:10px;padding:10px 14px;font-size:15px}
+.im-orig{font-size:12px;color:var(--mute,#8e897f);margin-top:10px;word-break:break-word}
+.im-h{font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#ffb347;margin:18px 0 8px}
+.im-bar{position:sticky;bottom:0;z-index:5;padding:10px 0 calc(env(safe-area-inset-bottom) + 6px);background:linear-gradient(transparent,var(--bg,#111) 28%)}
+.im-bar .im-big{margin-top:6px}
+.im-ok{padding:14px;border-radius:14px;border:2px solid var(--ac,#c6ff3d);margin-bottom:14px;font-weight:600}`;
 
 Planner.register({
   id:'import',label:'Import',
@@ -181,33 +319,51 @@ Planner.register({
         go.onclick=()=>{rows=parseBlob(ta.value,new Date(),Store.get('events',[]));msg=rows.length?'':'I didn\u2019t find anything in that text. Paste some lines with dates.';draw()};
         el.append(h,ta,go);return;
       }
-      const n=rows.filter(r=>r.include&&r.date&&r.title).length,bad=rows.filter(r=>r.status!=='ok').length;
-      const sum=document.createElement('p');sum.textContent=rows.length+' found'+(bad?' \u00b7 '+bad+' need a look (orange)':'')+'. Fix anything, uncheck what you don\u2019t want.';
+      const bad=rows.filter(r=>r.status!=='ok'&&!r.fragment).length,frag=rows.filter(r=>r.fragment);
+      const sum=document.createElement('div');sum.className='im-sum';
+      const found=rows.length-frag.length;
+      sum.innerHTML=found+' found'+(bad?' \u00b7 <span>'+bad+' need a look</span>':'');
       el.append(sum);
       const addB=document.createElement('button');addB.className='im-big';
-      const upd=()=>{const c=rows.filter(r=>r.include&&r.date&&r.title).length;addB.textContent='Add all ('+c+') to calendar';addB.disabled=!c};
-      rows.forEach(r=>{
-        const box=document.createElement('div');box.className='im-row'+(r.include?'':' off')+(r.status!=='ok'?' bad':'');
-        const top=document.createElement('div');top.className='im-top';
-        const cb=document.createElement('input');cb.type='checkbox';cb.checked=r.include;
-        const dt=document.createElement('input');dt.type='date';dt.value=r.date;
-        const tm=document.createElement('input');tm.type='time';tm.value=r.start;
+      const upd=()=>{const c=rows.filter(r=>r.include&&r.date&&r.title).length;addB.textContent='Add '+c+' to calendar';addB.disabled=!c};
+      const fmtD=r=>r.date?Planner.parseDay(r.date).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'}):'';
+      const mk=(tag,cls,txt)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(txt!=null)x.textContent=txt;return x};
+      const card=r=>{
+        const box=mk('div','im-row'+(r.include?'':' off')+(r.status!=='ok'?' bad':''));
+        const head=mk('div','im-head');
+        const cb=document.createElement('input');cb.type='checkbox';cb.checked=r.include;cb.setAttribute('aria-label','Include');
         const ti=document.createElement('input');ti.type='text';ti.value=r.title;ti.placeholder='Title';
-        const cs=document.createElement('select');
-        Object.keys(CATS).forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=CATS[k][0]+' '+CATS[k][1];cs.append(o)});cs.value=r.cat;
+        head.append(cb,ti);
+        const grid=mk('div','im-grid');
+        const fld=(label,type,val)=>{const l=mk('label','im-f');l.append(mk('span',null,label));const i=document.createElement('input');i.type=type;i.value=val;l.append(i);grid.append(l);return i};
+        const dt=fld('Date','date',r.date),tm=fld('Time','time',r.start);
+        const chips=mk('div','im-chips');
+        Object.keys(CATS).forEach(k=>{const c=mk('button','im-chip'+(r.cat===k?' on':''),CATS[k][0]+' '+CATS[k][1]);c.type='button';
+          c.onclick=()=>{r.cat=k;chips.querySelectorAll('.im-chip').forEach(x=>x.classList.toggle('on',x===c))};chips.append(c)});
         cb.onchange=()=>{r.include=cb.checked;box.classList.toggle('off',!r.include);upd()};
-        dt.onchange=()=>{r.date=dt.value;upd()};tm.onchange=()=>{r.start=tm.value;r.end=''};
-        ti.oninput=()=>{r.title=ti.value;upd()};cs.onchange=()=>{r.cat=cs.value};
-        top.append(cb,dt,tm);box.append(top,ti,cs);
-        const note=(t)=>{const d=document.createElement('div');d.className='im-note';d.textContent=t;box.append(d)};
-        if(r.status==='nodate')note('Couldn\u2019t find a date. Pick one above and tick the box to keep it.');
-        if(r.status==='notitle')note('No title found. Type one and tick the box.');
-        if(r.status==='dup')note('Already in your events. Tick to add anyway.');
+        dt.onchange=()=>{r.date=dt.value;if(r.fragment&&r.date&&r.title&&!cb.checked){cb.checked=r.include=true;box.classList.remove('off')}upd()};
+        tm.onchange=()=>{r.start=tm.value;r.end=''};
+        ti.oninput=()=>{r.title=ti.value;upd()};
+        box.append(head,grid,chips);
+        const note=t=>box.append(mk('div','im-note',t));
+        if(r.status==='nodate')note(r.fragment?'No date in this line, so it was not made into an event. Pick a date to keep it.':'Couldn\u2019t read that date. Pick one above.');
+        if(r.status==='notitle')note('No title found. Type one above.');
+        if(r.status==='dup'){
+          const d=mk('div','im-dup');const o=r.dupOf;
+          d.append(mk('b',null,'Already saved'+(o?': '+o.title:'')));
+          d.append(mk('div',null,(o?fmtD({date:o.date})+(o.start?' \u00b7 '+Planner.clock(o.start):''):'An event with this title and date')+' is already in your events.'));
+          const ab=mk('button',null,'Add anyway');ab.type='button';
+          ab.onclick=()=>{r.include=true;r.status='ok';cb.checked=true;box.classList.remove('off','bad');d.remove();upd()};
+          d.append(ab);box.append(d);
+        }
         if(r.fix)note(r.fix+'. Check it looks right.');
+        if(r.timeNote)note(r.timeNote+(/\.$/.test(r.timeNote)?'':'.'));
         if(r.notes)note('Range: '+r.notes+' (saved on the first day)');
-        const o=document.createElement('div');o.className='im-orig';o.textContent='From: '+r.text;box.append(o);
-        el.append(box);
-      });
+        box.append(mk('div','im-orig','From: '+r.text));
+        return box;
+      };
+      rows.filter(r=>!r.fragment).forEach(r=>el.append(card(r)));
+      if(frag.length){el.append(mk('div','im-h','Not added: no date in these lines'));frag.forEach(r=>el.append(card(r)))}
       addB.onclick=()=>{
         const ev=Store.get('events',[]),base=Date.now();let c=0;
         rows.filter(r=>r.include&&r.date&&r.title).forEach((r,i)=>{
@@ -215,9 +371,9 @@ Planner.register({
             notes:[CATS[r.cat][0]+' '+CATS[r.cat][1],r.notes].filter(Boolean).join(' \u00b7 '),cat:r.cat});c++});
         Store.set('events',ev);rows=[];msg='Added '+c+' event'+(c===1?'':'s')+'! They will show up in your morning summary and as heads-up reminders (see Reminders).';draw();
       };
-      const cancel=document.createElement('button');cancel.className='im-big';cancel.style.background='#667';cancel.textContent='Start over';
+      const cancel=document.createElement('button');cancel.className='im-big im-alt';cancel.textContent='Start over';
       cancel.onclick=()=>{rows=[];msg='';draw()};
-      upd();el.append(addB,cancel);
+      upd();const bar=mk('div','im-bar');bar.append(addB,cancel);el.append(bar);
     };
     draw();
   }
