@@ -8,6 +8,148 @@ const fmtDate=d=>new Date(d+'T00:00').toLocaleDateString([],{weekday:'short',mon
 const fmtTime=t=>{if(!t)return '';const [h,m]=t.split(':');const d=new Date();d.setHours(+h,+m);return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
 function el_(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 
+// ---- schedule helpers (read-only use of the stored class format) ----
+const PREF_DEF={preOn:true,preMin:30};
+const prefs=()=>({...PREF_DEF,...Store.get('classprefs',{})});
+const mins=t=>{const [h,m]=String(t).split(':').map(Number);return h*60+m};
+const hhmm=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+const atMs=(day,t)=>{const d=Planner.parseDay(day);d.setHours(0,mins(t),0,0);return d.getTime()};
+const timed=c=>c&&c.start&&Array.isArray(c.days)&&c.days.length;
+// Every meeting in [fromDay, fromDay+n days): {c,day,start,end(ms)}
+function meetings(from,n){
+  const P=Planner,out=[],k0=P.dayKey(new Date(from));
+  for(let i=0;i<n;i++){
+    const day=P.addDays(k0,i),dow=P.parseDay(day).getDay();
+    Store.get('classes',[]).forEach(c=>{
+      if(!timed(c)||!c.days.includes(dow))return;
+      const s=atMs(day,c.start),e=c.end?atMs(day,c.end):s+3600000;
+      out.push({c,day,s,e});
+    });
+  }
+  return out.sort((a,b)=>a.s-b.s);
+}
+function nextClass(now){
+  const m=meetings(now,8);
+  const cur=m.find(x=>x.s<=now&&now<x.e);
+  const nxt=m.find(x=>x.s>now);
+  return {cur,nxt};
+}
+function dur(ms){
+  const m=Math.max(1,Math.round(ms/60000));
+  if(m<60)return m+' min';
+  if(m<1440){const h=Math.floor(m/60),r=m%60;return h+' hr'+(r?' '+r+' min':'')}
+  const d=Math.floor(m/1440);return d+(d===1?' day':' days')+(m%1440>=60?' '+Math.floor(m%1440/60)+' hr':'');
+}
+const escH=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function countdownHtml(now){
+  const {cur,nxt}=nextClass(now);
+  if(cur)return `<span class="cl-dot" style="background:${cur.c.color}"></span><b>${escH(cur.c.name)}</b> is on now, ends in ${dur(cur.e-now)}`;
+  if(nxt){
+    const today=Planner.dayKey(new Date(now))===nxt.day;
+    return `<span class="cl-dot" style="background:${nxt.c.color}"></span>Next class: <b>${escH(nxt.c.name)}</b> in ${dur(nxt.s-now)}<span class="cl-sub">${today?'':Planner.parseDay(nxt.day).toLocaleDateString([],{weekday:'long'})+' '}${fmtTime(nxt.c.start)}</span>`;
+  }
+  return '';
+}
+// Reminder candidates for the existing engine (reminders.js plan() calls these through Planner.extraPlan).
+function prePlan(s,now,todayK){
+  const p=prefs();if(!p.preOn)return [];
+  return meetings(now,2).filter(m=>m.day>=todayK).map(m=>({
+    tag:m.day+'|class'+m.c.id+'|pre',at:m.s-p.preMin*60000,until:m.s,pri:1,
+    title:m.c.name+' at '+Planner.clock(m.c.start),
+    body:(p.preMin>=60?'Starts in '+(p.preMin/60)+' hr':'Starts in '+p.preMin+' min')+'. Time to head out.'
+  }));
+}
+Planner.extraPlan=Planner.extraPlan||[];Planner.extraPlan.push(prePlan);
+let tickTimer=0;
+function tick(){
+  const e=document.querySelectorAll('.cl-next');
+  if(!e.length){clearInterval(tickTimer);tickTimer=0;return}
+  const h=countdownHtml(Date.now());e.forEach(x=>{x.innerHTML=h;x.hidden=!h});
+}
+window.Classes={
+  // Today tab strip: countdown + today's classes. Returns an HTML string.
+  strip(){
+    cssOnce();const now=Date.now(),h=countdownHtml(now);
+    if(!tickTimer)tickTimer=setInterval(tick,30000);
+    const today=meetings(now,1);
+    return `<div class="cl-next cl-banner"${h?'':' hidden'}>${h}</div>`+(today.length?`<div class="cl-strip">${today.map(m=>
+      `<span class="cl-chip" style="border-color:${m.c.color}${m.s<=now&&now<m.e?';background:'+m.c.color+'33':''}">${escH(m.c.name)} <i>${fmtTime(m.c.start)}</i></span>`).join('')}</div>`:'');
+  },
+  next:nextClass,meetings
+};
+
+// ---- bulk-add parser: "Biology MWF 9:00-10:15", "Chem Tue Thu 1-2:30pm" ----
+const DOWN={su:0,sun:0,sunday:0,m:1,mo:1,mon:1,monday:1,tu:2,tue:2,tues:2,tuesday:2,t:2,w:3,we:3,wed:3,wednesday:3,th:4,thu:4,thur:4,thurs:4,thursday:4,r:4,f:5,fr:5,fri:5,friday:5,sa:6,sat:6,saturday:6,s:6,u:0};
+function compactDays(w){ // MWF, TTh, MTWThF
+  const out=[];let i=0,x=w.toLowerCase();
+  while(i<x.length){
+    const two=x.slice(i,i+2);
+    if(['th','tu','sa','su'].includes(two)){out.push(DOWN[two]);i+=2}
+    else if('mtwrfsu'.includes(x[i])){out.push(DOWN[x[i]]);i++}
+    else return null;
+  }
+  return out;
+}
+function to24(h,m,ap,fallbackAp){
+  h=+h;m=+(m||0);const a=ap||fallbackAp;
+  if(a==='pm'&&h<12)h+=12;if(a==='am'&&h===12)h=0;
+  return hhmm(h*60+m);
+}
+function parseLine(line,idx){
+  let txt=line.trim();if(!txt)return null;
+  let start='',end='';
+  const tr=txt.match(/(\d{1,2})(?::(\d\d))?\s*(am|pm|a|p)?\s*(?:-|–|—|to)\s*(\d{1,2})(?::(\d\d))?\s*(am|pm|a|p)?/i);
+  if(tr){
+    const a2=(tr[3]||'').toLowerCase().replace(/^(a|p)$/,'$1m'),b2=(tr[6]||'').toLowerCase().replace(/^(a|p)$/,'$1m');
+    let endAp=b2,startAp=a2;
+    if(!startAp&&endAp){ // "1-2:30pm": start shares the end's am/pm unless that would put it after the end
+      startAp=endAp;if(endAp==='pm'&&+tr[1]!==12&&+tr[1]>+tr[4]&&+tr[4]!==12)startAp='am';
+    }
+    if(!endAp&&!startAp){ // no am/pm at all: school hours, 1-6 means afternoon
+      const gu=h=>+h>=1&&+h<=6?'pm':'am';startAp=+tr[1]<7?'pm':'am';endAp=+tr[4]<7?'pm':'am';
+      if(+tr[1]>=7&&+tr[1]<=11&&+tr[4]<=11)endAp='am';
+    }
+    start=to24(tr[1],tr[2],startAp,startAp);end=to24(tr[4],tr[5],endAp,endAp);
+    txt=(txt.slice(0,tr.index)+' '+txt.slice(tr.index+tr[0].length));
+  }
+  const words=txt.replace(/[,;|]/g,' ').split(/\s+/).filter(Boolean);
+  const days=new Set();let nameEnd=words.length,firstDay=-1;
+  words.forEach((w,i)=>{
+    const k=w.toLowerCase().replace(/\.$/,'');
+    let d=null;
+    if(k in DOWN&&k.length>1)d=[DOWN[k]];
+    else if(/^[mtwrfsu]+$/i.test(w)||/^(th|tu|sa|su|[mtwrf])+$/i.test(w)){
+      if(w.length>1||/^[mwrf]$/i.test(w))d=compactDays(w);
+    }
+    if(d&&d.every(x=>x!=null)){d.forEach(x=>days.add(x));if(firstDay<0)firstDay=i}
+  });
+  if(firstDay<0)firstDay=nameEnd;
+  const nameWords=[];
+  words.forEach((w,i)=>{if(i<firstDay)nameWords.push(w)});
+  if(!nameWords.length)return null;
+  return {name:nameWords.join(' '),days:[...days].sort(),start,end,color:COLORS[idx%COLORS.length]};
+}
+function parseBlock(text,offset){
+  return text.split('\n').map((l,i)=>parseLine(l,i+offset)).filter(Boolean);
+}
+window.Classes.parse=parseBlock;
+
+function cssOnce(){
+  if(document.getElementById('cl-style'))return;
+  const e=document.createElement('style');e.id='cl-style';
+  e.textContent=`.cl-banner{background:var(--card);border-radius:12px;padding:12px 14px;margin-bottom:10px;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cl-banner[hidden]{display:none}
+.cl-dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}.cl-sub{color:var(--mute);font-size:13px;margin-left:auto}
+.cl-strip{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px}.cl-chip{flex:none;border:2px solid;border-radius:20px;padding:5px 11px;font-size:13px;white-space:nowrap}.cl-chip i{color:var(--mute);font-style:normal}
+.tt-grid{display:flex;gap:2px}.tt-ax{width:34px;flex:none}.tt-d{flex:1;min-width:0}.tt-h{height:22px;text-align:center;font-size:12px;color:var(--mute);font-weight:700}.tt-on{color:var(--ac)}
+.tt-hrs{position:relative}.tt-hrs span{position:absolute;right:3px;font-size:10px;color:var(--mute);transform:translateY(-6px)}
+.tt-col{position:relative;background:var(--card2);border-radius:6px;background-image:linear-gradient(var(--line) 1px,transparent 1px);background-size:100% 48px}.tt-today{outline:1.5px solid var(--ac)}
+.tt-blk{position:absolute;box-sizing:border-box;padding:2px 3px;border:0;border-radius:5px;color:#fff;text-align:left;overflow:hidden;font-size:11px;line-height:1.15;min-height:0;display:block}.tt-blk b{display:block;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tt-blk i{font-style:normal;opacity:.85;font-size:10px}
+.tt-info{margin-top:8px;min-height:18px}
+.cl-bulk summary{font-weight:800;font-size:17px;cursor:pointer}.cl-pr{padding:5px 0;font-size:14px}.cl-bulk textarea{margin-top:6px}
+.cl-r{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}.cl-r select{width:auto}.cl-r input[type=checkbox]{width:22px;height:22px}
+.cl-prog{display:flex;align-items:center;gap:10px;margin-bottom:10px}.cl-bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.cl-bar div{height:100%;border-radius:4px}`;
+  document.head.append(e);
+}
 Planner.register({
   id:'classes',label:'Classes',
   dueItems(){
@@ -20,11 +162,21 @@ Planner.register({
   render(el){
     let classes=Store.get('classes',[]);
     const save=()=>Store.set('classes',classes);
-    el.innerHTML=`<form class="cf"><input class="grow" name="n" placeholder="Add a class (e.g. Biology)" required>
+    cssOnce();
+    el.innerHTML=`<div class="cl-top"></div><div class="cl-tt"></div>
+      <form class="cf"><input class="grow" name="n" placeholder="Add a class (e.g. Biology)" required>
       <select name="c">${COLORS.map(c=>`<option value="${c}" style="color:${c}">● Color</option>`).join('')}</select>
       <input type="time" name="s" title="Start"><input type="time" name="e" title="End">
       <div class="grow cdays">${DAYS.map((d,i)=>`<label><input type="checkbox" value="${i}"> ${d}</label>`).join(' ')}</div>
       <button>Add class</button></form>
+      <details class="ccard cl-bulk"><summary>Add a whole semester at once</summary>
+        <p class="d">One class per line, like <i>Biology MWF 9:00-10:15</i> or <i>Chem Tue Thu 1-2:30pm</i>. Check the preview, then add.</p>
+        <textarea rows="5" placeholder="Biology MWF 9:00-10:15&#10;Calculus Tue Thu 1-2:30pm&#10;English Mon 11am-12:15pm" style="width:100%;box-sizing:border-box"></textarea>
+        <div class="cl-pv"></div><button class="cl-badd" type="button" style="width:100%;margin-top:8px" disabled>Add classes</button></details>
+      <div class="ccard cl-pre"><div class="chead">Class reminders</div>
+        <label class="cl-r"><span>Remind me before each class</span><input type="checkbox" class="pre-on"></label>
+        <label class="cl-r"><span>How long before</span><select class="pre-min">${[10,15,20,30,45,60,90].map(m=>`<option value="${m}">${m>=60?m/60+(m===60?' hour':' hours'):m+' minutes'}</option>`).join('')}</select></label>
+        <p class="d">Quiet hours and the daily limit from Reminders still apply. With the Push setup on, these also arrive when the app is closed.</p></div>
       <h2>Upcoming assignments</h2><ul class="up"></ul>
       <h2>Your classes</h2><div class="list"></div>`;
     const form=el.querySelector('.cf');
@@ -34,7 +186,50 @@ Planner.register({
         start:form.s.value,end:form.e.value,assignments:[]});
       save();form.reset();draw()};
 
+    const pre=el.querySelector('.cl-pre'),pp=prefs();
+    pre.querySelector('.pre-on').checked=pp.preOn;pre.querySelector('.pre-min').value=pp.preMin;
+    const savePre=()=>{Store.set('classprefs',{preOn:pre.querySelector('.pre-on').checked,preMin:+pre.querySelector('.pre-min').value});window.Reminders&&Reminders.check();window.Push&&Push.sync()};
+    pre.querySelector('.pre-on').onchange=savePre;pre.querySelector('.pre-min').onchange=savePre;
+    const ta=el.querySelector('.cl-bulk textarea'),pv=el.querySelector('.cl-pv'),bb=el.querySelector('.cl-badd');let parsed=[];
+    ta.oninput=()=>{
+      parsed=parseBlock(ta.value,classes.length);
+      pv.innerHTML=parsed.map(p=>`<div class="cl-pr"><span class="cl-dot" style="background:${p.color}"></span><b>${escH(p.name)}</b> <span class="d">${p.days.map(d=>DAYS[d]).join(' ')||'no days'} ${p.start?fmtTime(p.start)+(p.end?'–'+fmtTime(p.end):''):'no time'}</span></div>`).join('');
+      bb.disabled=!parsed.length;bb.textContent=parsed.length?'Add '+parsed.length+(parsed.length===1?' class':' classes'):'Add classes';
+    };
+    bb.onclick=()=>{
+      parsed.forEach((p,i)=>classes.push({id:Date.now()+i,name:p.name,color:p.color,days:p.days,start:p.start,end:p.end,assignments:[]}));
+      save();ta.value='';ta.oninput();draw();window.Reminders&&Reminders.check();window.Push&&Push.sync();
+    };
+
+    function drawTop(){
+      const now=Date.now(),top=el.querySelector('.cl-top');
+      top.innerHTML=window.Classes.strip();
+      // timetable grid
+      const tt=el.querySelector('.cl-tt'),tc=classes.filter(timed);
+      if(!tc.length){tt.innerHTML='';return}
+      let lo=Math.min(...tc.map(c=>mins(c.start))),hi=Math.max(...tc.map(c=>c.end?mins(c.end):mins(c.start)+60));
+      lo=Math.floor(lo/60)*60;hi=Math.min(1440,Math.ceil(hi/60)*60);if(hi-lo<240)hi=lo+240;
+      const PX=0.8,H=(hi-lo)*PX,order=[1,2,3,4,5,6,0],td=new Date().getDay();
+      const hrs=[];for(let m=lo;m<hi;m+=60)hrs.push(m);
+      const colFor={};
+      order.forEach(dow=>{
+        const cs=tc.filter(c=>c.days.includes(dow)).map(c=>({c,s:mins(c.start),e:c.end?mins(c.end):mins(c.start)+60})).sort((a,b)=>a.s-b.s);
+        const lanes=[];cs.forEach(x=>{let l=lanes.findIndex(e=>e<=x.s);if(l<0){l=lanes.length;lanes.push(0)}lanes[l]=x.e;x.l=l});
+        cs.forEach(x=>{x.n=Math.max(...cs.filter(y=>y.s<x.e&&x.s<y.e).map(y=>y.l))+1});
+        colFor[dow]=`<div class="tt-col${dow===td?' tt-today':''}" style="height:${H}px">${cs.map(x=>
+          `<button class="tt-blk" data-i="${x.c.id}" style="top:${(x.s-lo)*PX}px;height:${Math.max(26,(x.e-x.s)*PX-2)}px;left:${x.l/x.n*100}%;width:${100/x.n}%;background:${x.c.color}"><b>${escH(x.c.name)}</b><i>${fmtTime(x.c.start)}</i></button>`).join('')}</div>`;
+      });
+      tt.innerHTML=`<div class="ccard tt"><div class="chead">Week</div>
+        <div class="tt-grid"><div class="tt-ax"><div class="tt-h"></div><div class="tt-hrs" style="height:${H}px">${hrs.map(m=>`<span style="top:${(m-lo)*PX}px">${fmtTime(hhmm(m)).replace(':00','')}</span>`).join('')}</div></div>
+        ${order.map(d=>`<div class="tt-d"><div class="tt-h${d===td?' tt-on':''}">${DAYS[d]}</div>${colFor[d]}</div>`).join('')}</div></div>`;
+      const info=document.createElement('div');info.className='d tt-info';tt.firstChild.append(info);
+      tt.querySelectorAll('.tt-blk').forEach(b=>b.onclick=()=>{
+        const c=classes.find(k=>String(k.id)===b.dataset.i);
+        info.textContent=c.name+' · '+c.days.map(d=>DAYS[d]).join(' ')+' '+fmtTime(c.start)+(c.end?'–'+fmtTime(c.end):'')});
+    }
+
     function draw(){
+      drawTop();
       // Upcoming list across all classes
       const up=el.querySelector('.up');up.innerHTML='';
       const all=[];
@@ -61,6 +256,9 @@ Planner.register({
         const del=el_('button','x','✕');
         del.onclick=()=>{if(confirm('Delete '+c.name+' and its assignments?')){classes=classes.filter(k=>k!==c);save();draw()}};
         head.append(info,del);card.append(head);
+        const tot=c.assignments.length,dn=c.assignments.filter(a=>a.done).length;
+        if(tot){const pr=el_('div','cl-prog');
+          pr.innerHTML=`<div class="cl-bar"><div style="width:${Math.round(dn/tot*100)}%;background:${c.color}"></div></div><span class="d">${dn} of ${tot} done</span>`;card.append(pr)}
 
         const ul=el_('ul');
         c.assignments.slice().sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1).forEach(a=>{
