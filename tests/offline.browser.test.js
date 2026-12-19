@@ -22,6 +22,8 @@ let n=0;const t=async(name,f)=>{try{await f();n++;console.log('ok  ',name)}catch
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(m.text()))errors.push(m.text())});
   await page.goto(url);
+  // first-run welcome tour covers the page until it is seen; this test is about offline, so skip it
+  await page.evaluate(()=>localStorage.setItem('plannermeta.welcome','seen'));
   await page.evaluate(()=>navigator.serviceWorker.ready);
   await page.reload();await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const ids=await page.evaluate(()=>Planner.features.map(f=>f.id));

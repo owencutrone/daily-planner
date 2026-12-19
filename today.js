@@ -1,8 +1,7 @@
 // Today: the home screen, built to be opened every day.
-// Top to bottom: greeting + daily streak, today's progress, "Up next" with one-tap Done,
+// Top to bottom: greeting, today's progress, "Up next" with one-tap Done,
 // workout check-in, priorities/setup/classes, quick add, Overdue (with Move all), Today, Next 3 days.
-// Data it adds: Store 'opendays' = ['YYYY-MM-DD'] days the planner was opened (the daily streak),
-//               Store 'donelog'  = {'YYYY-MM-DD':count} things checked off from Today (progress bar).
+// Data it adds: Store 'donelog'  = {'YYYY-MM-DD':count} things checked off from Today (progress bar).
 (function(root){
 const pad=n=>String(n).padStart(2,'0');
 const key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -13,24 +12,11 @@ const mins=t=>{const [h,m]=t.split(':').map(Number);return h*60+m};
 // ---- pure helpers (tested in tests/today.test.js) ----
 const L={
   greeting(h){return h<5?'Up late':h<12?'Good morning':h<17?'Good afternoon':h<22?'Good evening':'Good night'},
-  // Consecutive days in `days` ending today, or ending yesterday if today is not in yet.
-  streak(days,todayK){
-    const s=new Set(days);let d=s.has(todayK)?todayK:shift(todayK,-1),n=0;
-    while(s.has(d)){n++;d=shift(d,-1)}
-    return n;
+  // Monday..Sunday of this week: [{day,label,today,past,busy}]. busy = something is planned that day.
+  week(todayK,busyDays){
+    const b=new Set(busyDays||[]),t=parse(todayK),m=shift(todayK,-((t.getDay()+6)%7));
+    return 'MTWTFSS'.split('').map((label,i)=>{const day=shift(m,i);return {day,label,today:day===todayK,past:day<todayK,busy:b.has(day)}});
   },
-  best(days){
-    let b=0,run=0,prev=null;
-    [...new Set(days)].sort().forEach(k=>{run=prev&&shift(prev,1)===k?run+1:1;prev=k;if(run>b)b=run});
-    return b;
-  },
-  // Monday..Sunday of this week: [{day,label,on,today,future}]
-  week(days,todayK){
-    const s=new Set(days),t=parse(todayK),m=shift(todayK,-((t.getDay()+6)%7));
-    return 'MTWTFSS'.split('').map((label,i)=>{const day=shift(m,i);return {day,label,on:s.has(day),today:day===todayK,future:day>todayK}});
-  },
-  // Record a visit; keeps the newest 400 days.
-  visit(days,todayK){return days.includes(todayK)?days:[...days,todayK].sort().slice(-400)},
   // What to do next today. Timed items still ahead (events count for 30 min after they start),
   // then the first untimed task. Returns {item,inMin|null} or null.
   nextUp(items,todayK,nowMin){
@@ -54,11 +40,6 @@ const L={
     if(o.done)return pick(['All done for today. Nice work. 🎉','Everything\u2019s checked off. Enjoy the rest of your day. 🎉','Clean sweep today. 🙌']);
     if(o.hour>=20)return pick(['Nothing left today. Plan tomorrow below, or just rest.','Quiet evening. Add anything for tomorrow so morning-you knows the plan.']);
     return pick(['Nothing planned yet. Add one small thing above to get going.','A blank page. Add the one thing that would make today a win.','You\u2019re all clear. Add something above, or enjoy the free time. ☀️']);
-  },
-  streakLine(n,best,hadAny){
-    if(n>=2)return n+' days in a row opening your planner'+(n>=best&&n>=3?' · your best':'');
-    if(n===1)return hadAny>1?'Day 1 of a new streak. Open the planner tomorrow to make it 2':'Day 1. Open the planner tomorrow to make it 2';
-    return 'Open the planner each day to build a streak';
   }
 };
 
@@ -84,23 +65,19 @@ P.register({
     const draw=()=>{
       const now=new Date(),todayK=P.dayKey(now),soonK=P.addDays(todayK,3),nowMin=now.getHours()*60+now.getMinutes();
       shownDay=todayK;
-      const opened=L.visit(Store.get('opendays',[]),todayK);
-      if(opened.length!==Store.get('opendays',[]).length)Store.set('opendays',opened);
       const all=P.items();
       const over=all.filter(i=>i.day<todayK&&i.kind!=='event').sort((a,b)=>a.day<b.day?-1:1);
       const today=all.filter(i=>i.day===todayK).sort(order);
       const next=all.filter(i=>i.day>todayK&&i.day<=soonK).sort((a,b)=>a.day<b.day?-1:order(a,b));
       const log=Store.get('donelog',{}),doneN=log[todayK]||0,leftN=today.filter(i=>i.kind!=='event').length;
       const st=setup();
-      const sN=L.streak(opened,todayK),best=L.best(opened);
       const up=L.nextUp(all,todayK,nowMin);
       const total=doneN+leftN,pct=total?Math.round(doneN/total*100):0;
 
       el.innerHTML=`<div class="td-date"><span class="td-hi">${L.greeting(now.getHours())}</span><b>${P.df({weekday:'long'}).format(now)}</b><span>${P.df({month:'long',day:'numeric',year:'numeric'}).format(now)}</span>
           ${st.anchor?`<div class="td-anchor">After I ${esc(st.anchor)}, I open my planner.</div>`:''}</div>
         <div class="td-habit">
-          <div class="td-fire"><b>🔥 ${sN}</b><span>${esc(L.streakLine(sN,best,opened.length))}</span></div>
-          <div class="td-week" aria-label="Days you opened the planner this week">${L.week(opened,todayK).map(d=>`<i class="${d.on?'on':''}${d.today?' now':''}${d.future?' fut':''}" title="${d.day}">${d.label}</i>`).join('')}</div>
+          <div class="td-week" aria-label="This week">${L.week(todayK,all.map(i=>i.day)).map(d=>`<i class="${d.today?'now':''}${d.past?' past':''}${d.busy?' busy':''}" title="${d.day}">${d.label}</i>`).join('')}</div>
           ${total?`<div class="td-prog"><div class="td-bar"><div style="width:${pct}%"></div></div><span>${doneN} of ${total} done today</span></div>`:''}
         </div>
         ${up?upNext(up,todayK):''}
@@ -167,12 +144,12 @@ P.register({
     function drawWorkout(){
       const box=el.querySelector('.td-wk');if(!window.Workout||!box)return;
       const w=Workout.state(),late=new Date().getHours()>=17;
-      if(w.answered){box.innerHTML=`<div class="td-card td-small">💪 ${w.answered==='yes'?'Worked out today':'Rest day'} · ${w.streak} day streak · ${w.week} of ${w.goal} this week</div>`;
+      if(w.answered){box.innerHTML=`<div class="td-card td-small">💪 ${w.answered==='yes'?'Worked out today':'Rest day'} · ${w.week} of ${w.goal} this week</div>`;
         // answered: tuck it below the lists
         el.append(box);return}
-      box.innerHTML=`<div class="td-card td-wkq${late?' late':''}"><div class="td-wkh"><b>Did you work out today?</b>${w.streak?`<span>🔥 ${w.streak}</span>`:''}</div>
+      box.innerHTML=`<div class="td-card td-wkq${late?' late':''}"><div class="td-wkh"><b>Did you work out today?</b></div>
         <div class="td-yn"><button data-y="1">Yes 💪</button><button data-y="0" class="td-alt">No</button></div>
-        <div class="d">${esc(w.streak?'Your '+w.streak+'-day workout streak is on the line. '+w.week+' of '+w.goal+' this week.':w.message)}</div></div>`;
+        <div class="d">${esc(w.week+' of '+w.goal+' this week. '+w.message)}</div></div>`;
       box.querySelectorAll('[data-y]').forEach(b=>b.onclick=()=>{Workout.answer(b.dataset.y==='1');draw()});
     }
     function drawSetup(){
@@ -223,11 +200,11 @@ function css(){
 .td-add{margin:0 0 4px}.td-add input{flex:1}
 .td-mv{flex:none;padding:8px 10px;font-size:13px}
 .td-ev{width:26px;text-align:center;flex:none}
-.td-habit{background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px;display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center}
-.td-fire{display:flex;flex-direction:column}.td-fire b{font-size:30px;font-weight:900;letter-spacing:-.03em;line-height:1}.td-fire span{font-size:12px;color:var(--mute);font-weight:700;margin-top:4px;max-width:150px}
-.td-week{display:flex;gap:5px;justify-content:flex-end}.td-week i{font-style:normal;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;color:var(--mute);border:2px solid var(--line)}
-.td-week i.on{background:var(--ac);border-color:var(--ac);color:var(--on)}.td-week i.now:not(.on){border-color:var(--ac);color:var(--ac)}.td-week i.fut{opacity:.45}
-.td-prog{grid-column:1/-1;display:flex;align-items:center;gap:10px}.td-prog span{font-size:13px;color:var(--mute);font-weight:700;white-space:nowrap}
+.td-habit{background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px;display:flex;flex-direction:column;gap:12px}
+.td-week{display:flex;justify-content:space-between}.td-week i{position:relative;font-style:normal;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;color:var(--text);border:2px solid var(--line)}
+.td-week i.past{color:var(--mute);opacity:.6}.td-week i.now{background:var(--ac);border-color:var(--ac);color:var(--on);opacity:1}
+.td-week i.busy::after{content:"";position:absolute;bottom:-8px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--ac)}
+.td-prog{display:flex;align-items:center;gap:10px}.td-prog span{font-size:13px;color:var(--mute);font-weight:700;white-space:nowrap}
 .td-bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.td-bar div{height:100%;background:var(--ac);border-radius:4px;transition:width .4s ease}
 .td-up{background:var(--card);border-radius:14px;padding:16px;margin-bottom:10px;border-left:5px solid var(--ac);position:relative}
 .td-up.soon{box-shadow:0 0 0 2px var(--ac) inset}
