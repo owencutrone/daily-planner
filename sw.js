@@ -4,7 +4,7 @@ const CACHE_VERSION=38,C='planner-v'+CACHE_VERSION;
 const SHELL=[
   './','index.html','manifest.webmanifest',
   'editorial.css','polish.css','layout.css',
-  'store.js','recurrence.js','today.js','calendar.js','tasks.js','events.js','import.js','workouts.js','classes.js','review.js','search.js','quickadd.js',
+  'store.js','recurrence.js','school.js','today.js','calendar.js','tasks.js','events.js','import.js','workouts.js','classes.js','review.js','search.js','quickadd.js',
   'reminders.js','push.js','league.js','ics.js','settings.js','app.js','polish.js',
   'icon-180.png','icon-192.png','icon-512.png'
 ];
