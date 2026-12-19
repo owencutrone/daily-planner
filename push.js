@@ -52,7 +52,7 @@ async function turnOff(){
   try{const reg=await navigator.serviceWorker.getRegistration(),sub=reg&&await reg.pushManager.getSubscription();sub&&await sub.unsubscribe()}catch(e){}
   save({...s,sub:null});
 }
-P.register({id:'push',label:'Push (closed app)',render(el){
+P.register({id:'push',label:'Push',render(el){
   const s=load(),on=!!s.sub;
   el.innerHTML=`<div class="ccard"><div class="chead">Reminders when the app is closed</div>
     <p class="d">Optional. Needs your own free Cloudflare Worker (about 5 minutes, steps in <b>push-worker/SETUP.md</b> in the project). Until you paste its address here, nothing changes.</p>
