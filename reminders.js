@@ -8,6 +8,9 @@ const DEF={digestOn:true,digestTime:'08:00',eveningOn:true,eveningTime:'20:30',w
   defaultTime:'09:00',leadOn:true,leadMin:60,assignOn:true,auto:{7:true,3:true,1:true},
   quietOn:true,quietStart:'22:30',quietEnd:'07:00',badge:true};
 const CAP=4,GRACE=3*3600000,NUDGE_EVE='19:00',NUDGE_DAY='15:00';
+// The phone's own time zone (Owen is in Winnipeg, so that is the fallback when the phone does not say).
+const DEFAULT_TZ='America/Winnipeg';
+const tz=()=>{try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;if(z&&z!=='UTC'&&z!=='Etc/Unknown'){new Intl.DateTimeFormat('en',{timeZone:z});return z}}catch(e){}return DEFAULT_TZ};
 const load=()=>{const s=Store.get('reminders',{});return {...DEF,...s,auto:{...DEF.auto,...(s.auto||{})}}};
 const save=s=>Store.set('reminders',s);
 const hm=t=>{const [h,m]=t.split(':').map(Number);return h*60+m};
@@ -166,7 +169,7 @@ async function enable(){
   if(r==='granted')show('Daily Planner','Reminders are on. Your morning summary arrives at '+P.clock(load().digestTime)+'.','welcome');
   return r;
 }
-window.Reminders={check,enable,plan,digest,evening,load,save,quiet,state,perm,standalone,GRACE,ITEM_REM,remLabel};
+window.Reminders={tz,DEFAULT_TZ,check,enable,plan,digest,evening,load,save,quiet,state,perm,standalone,GRACE,ITEM_REM,remLabel};
 setInterval(check,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
 addEventListener('pageshow',check);
@@ -237,7 +240,7 @@ P.register({
         <p class="d">Also: never more than ${CAP} reminders a day (summaries don’t count), never for finished items, and never the same one twice.</p>
         ${'setAppBadge' in navigator?tog('badge','Show a number on the app icon','How many things are due today or overdue.'):''}</div>
       <div class="ccard rm-card"><div class="chead">Coming up next</div><div class="rm-pv"></div>
-        <p class="d">Times are in this phone’s time zone, ${Intl.DateTimeFormat().resolvedOptions().timeZone}.</p></div>
+        <p class="d">Times are in this phone’s time zone, ${tz().replace(/_/g,' ')}.</p></div>
       ${pushOn()?'':'<div class="rm-note d"><b>Good to know:</b> without Push, iPhone can only show reminders while the app is open or was used recently. If you swipe it fully closed, the app catches up the next time you open it.</div>'}`;
     const q=x=>el.querySelector(x);
     const getv=(o,k)=>k.split('.').reduce((a,b)=>a[b],o);

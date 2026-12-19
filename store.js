@@ -34,7 +34,8 @@ window.Store=(()=>{
     set(name,val){
       let text;try{text=JSON.stringify(val)}catch(e){S.lastError='Could not save '+name;return false}
       if(text===undefined){S.lastError='Could not save '+name;return false}
-      if(!put(P+name+'.v1')(text)){S.lastError='Your phone had no room to save '+name+'. Save a backup file.';return false}
+      if(!put(P+name+'.v1')(text)){S.lastError='Your phone had no room to save '+name+'. Save a backup file.';
+        try{dispatchEvent(new CustomEvent('planner-save-failed',{detail:S.lastError}))}catch(e){}return false}
       S.persist();return true;
     },
     // ---- persistent storage (asks iOS not to clear this app's data) ----
