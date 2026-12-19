@@ -61,7 +61,7 @@ function stamp(it){it.h=((it.title||'')+' \u0001 '+(it.sub||'')+' \u0001 '+(it.n
 function buildIndex(d){
   const out=[];const tasks=d.tasks||[],events=d.events||[],classes=d.classes||[],wi=d.workoutinfo||{};
   for(let i=0;i<tasks.length;i++){const t=tasks[i];if(!t||t.title==null)continue;
-    out.push(stamp({type:'task',tab:'tasks',title:String(t.title),notes:t.notes?String(t.notes):'',day:t.due?String(t.due).slice(0,10):null,time:t.due&&String(t.due).length>10?String(t.due).slice(11,16):null,done:!!t.done,id:t.id}));if(t.repeat&&t.due)rep(out[out.length-1],t.repeat,String(t.due).slice(0,10))}
+    out.push(stamp({type:'task',tab:'tasks',title:String(t.title),notes:(t.notes?String(t.notes)+' ':'')+(Array.isArray(t.steps)?t.steps.map(x=>x&&x.text||'').join(' '):''),day:t.due?String(t.due).slice(0,10):null,time:t.due&&String(t.due).length>10?String(t.due).slice(11,16):null,done:!!t.done,id:t.id}));if(t.repeat&&t.due)rep(out[out.length-1],t.repeat,String(t.due).slice(0,10))}
   for(let i=0;i<events.length;i++){const e=events[i];if(!e||e.title==null)continue;
     out.push(stamp({type:e.cat?'imported':'event',tab:e.cat?'events':'events',title:String(e.title),sub:e.location?String(e.location):'',notes:e.notes?String(e.notes):'',day:e.date||null,time:e.start||null,end:e.end||null,done:false,id:e.id}));if(e.repeat&&e.date)rep(out[out.length-1],e.repeat,e.date)}
   for(let i=0;i<classes.length;i++){const c=classes[i];if(!c)continue;const as=c.assignments||[];

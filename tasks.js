@@ -1,4 +1,5 @@
-// Tasks. Own data: Store.get('tasks', []). Each: {id,title,due:'YYYY-MM-DDTHH:MM'|null,done,repeat?,doneDays?,classId?,pri?}
+// Tasks. Own data: Store.get('tasks', []). Each: {id,title,due:'YYYY-MM-DDTHH:MM'|null,done,repeat?,doneDays?,classId?,pri?,steps?}
+// steps: small checklist inside the task, [{id,text,done}] (see steps.js).
 // classId links a task to a class (color + filter); pri is 'high'|'low' (see school.js).
 // A repeating task has `repeat` (see recurrence.js); `due` is its first occurrence and each finished
 // day is recorded in `doneDays`, so ticking one day never touches the others.
@@ -28,22 +29,24 @@ Planner.register({
     return out;
   },
   render(el){
-    let tasks=Store.get('tasks',[]),editing=null;
+    let tasks=Store.get('tasks',[]),editing=null;const open=new Set(),St=window.Steps;
     const S=window.School,classes=Store.get('classes',[]);
     const save=()=>Store.set('tasks',tasks);
     el.innerHTML=`<form class="tk-f"><input class="grow" placeholder="Add a task" required><input type="datetime-local">
       ${classes.length?`<select name="cls" aria-label="Class"><option value="">No class</option>${classes.map(c=>`<option value="${c.id}">${String(c.name).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))}</option>`).join('')}</select>`:''}
-      ${S.priSelect('pri','')}<div class="grow tk-rp"></div>${remSel()}<button>Add</button><button type="button" class="tk-c" hidden>Cancel</button></form>
+      ${S.priSelect('pri','')}<div class="grow tk-rp"></div>${remSel()}<label class="fld grow" style="flex-basis:100%"><span>Small steps (optional)</span><textarea class="stp-in" rows="2" placeholder="outline, draft, edit"></textarea></label><button>Add</button><button type="button" class="tk-c" hidden>Cancel</button></form>
       <h2>To do</h2><div class="tk-chips"></div><div class="tk-groups"></div><p class="d tk-tip" hidden>Tap a task to change it. Tick the box when it’s done.</p><h2 class="tk-dh">Done</h2><ul class="done"></ul>`;
     const form=el.querySelector('.tk-f'),[title,due]=form.querySelectorAll('input'),cancel=el.querySelector('.tk-c');
     const clsSel=form.querySelector('[name=cls]'),priSel=form.querySelector('[name=pri]');
+    const stIn=form.querySelector('.stp-in');
     const rp=R().picker(el.querySelector('.tk-rp'),()=>due.value.slice(0,10)),rs=el.querySelector('.rem-s');
     due.addEventListener('change',()=>rp.refresh());
-    const reset=()=>{editing=null;form.reset();rp.set(null);rs.value='';form.querySelector('button').textContent='Add';cancel.hidden=true};
+    const reset=()=>{editing=null;form.reset();stIn.style.height='';rp.set(null);rs.value='';form.querySelector('button').textContent='Add';cancel.hidden=true};
     const edit=(t,day)=>{editing={t,day};title.value=t.title;rs.value=t.rem==null?'':String(t.rem);
       due.value=day?day+(t.due?t.due.slice(10):'T23:59'):'';
       const r=R().norm(t.repeat);if(r)delete r.skip;rp.set(r);
       if(clsSel)clsSel.value=S.classFor(classes,t.classId)?String(t.classId):'';priSel.value=t.pri||'';
+      stIn.value=St.toText(t.steps);
       form.querySelector('button').textContent='Save';cancel.hidden=false;title.focus()};
     cancel.onclick=reset;
     const rowFor=(t,day,done)=>{
@@ -52,7 +55,7 @@ Planner.register({
       li.className=(done?'done ':'')+(!done&&when&&day<today||(!done&&when&&!t.repeat&&new Date(when)<new Date())?'over':'');
       const cb=document.createElement('input');cb.type='checkbox';cb.checked=done;cb.setAttribute('aria-label','Done');
       const setDone=v=>{
-        if(t.repeat){const s=new Set(t.doneDays||[]);v?s.add(day):s.delete(day);t.doneDays=[...s].sort()}
+        if(t.repeat){const s=new Set(t.doneDays||[]);v?s.add(day):s.delete(day);t.doneDays=[...s].sort();if(v&&t.steps)t.steps=St.reset(t.steps)}
         else t.done=v;
         save();draw();window.Reminders&&Reminders.check()};
       cb.onchange=()=>{setDone(cb.checked);if(cb.checked)S.doneToast(t.title,()=>setDone(false))};
@@ -63,6 +66,8 @@ Planner.register({
       const d=document.createElement('div');d.className='d';
       if(c){const cn=document.createElement('span');cn.className='sc-cn';cn.textContent=c.name;d.append(cn,when||t.repeat?' · ':'')}
       d.append(Planner.fmt(when)+(t.rem==='off'?' · 🔕':t.rem!=null?' · 🔔 '+(window.Reminders?Reminders.remLabel(t.rem):''):'')+(t.repeat?(when?' · ':'')+R().label(t.repeat,dayOf(t)):''));box.append(d);
+      if(!done){const sv=St.view(t,{open,onChange:ch=>{if(ch)save();draw()}});if(sv)box.append(sv)}
+      else if(t.steps&&t.steps.length&&!t.repeat){const p=St.progress(t.steps);d.append(' · '+p.done+'/'+p.total+' steps')}
       box.onclick=()=>edit(t,day);
       const x=document.createElement('button');x.className='x';x.textContent='✕';x.setAttribute('aria-label','Delete');
       x.onclick=async()=>{
@@ -113,7 +118,8 @@ Planner.register({
       const rule=rp.get(),rv=remGet(rs);let dv=due.value||null;
       if(rule&&!dv)dv=Planner.dayKey(new Date())+'T23:59';
       const v={title:title.value.trim(),due:dv};
-      const extra=t=>{const cv=clsSel&&clsSel.value;if(cv)t.classId=+cv||cv;else delete t.classId;if(priSel.value)t.pri=priSel.value;else delete t.pri;remPut(t,rv);return t};
+      const extra=t=>{const cv=clsSel&&clsSel.value;if(cv)t.classId=+cv||cv;else delete t.classId;if(priSel.value)t.pri=priSel.value;else delete t.pri;remPut(t,rv);
+        const sp=St.parse(stIn.value,t.steps);if(sp.length)t.steps=sp;else delete t.steps;return t};
       if(!editing)tasks.push(extra({id:R().newId(),...v,done:false,...(rule?{repeat:rule}:{})}));
       else if(!editing.t.repeat){Object.assign(editing.t,v);extra(editing.t);if(rule)editing.t.repeat=rule;else delete editing.t.repeat}
       else{
