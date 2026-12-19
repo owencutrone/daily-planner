@@ -38,3 +38,6 @@ li.over .d{overflow-wrap:anywhere}
 /* assignment inline form */
 #view form.af{flex-wrap:wrap}
 #view .rp select.rp-f{width:100%;min-height:48px}
+/* offline pill hanging from the bottom edge of the top bar (app.js); takes no room from the title */
+#offp{position:absolute;left:50%;bottom:-11px;transform:translateX(-50%);z-index:1;pointer-events:none;font-size:12px;font-weight:600;letter-spacing:.03em;line-height:1;padding:5px 12px;border-radius:999px;background:#2a1f08;color:#ffb020;border:1px solid rgba(255,176,32,.6);white-space:nowrap}
+#offp[hidden]{display:none}

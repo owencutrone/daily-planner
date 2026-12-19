@@ -10,6 +10,7 @@ const ready=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notifica
 const b64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0));
 const cleanUrl=u=>{u=(u||'').trim().replace(/\/+$/,'');if(u&&!/^https?:\/\//.test(u))u='https://'+u;return u};
 async function api(path,body){
+  if(navigator.onLine===false)throw new Error('You are offline. Connect to the internet and try again.');
   const s=load(),r=await fetch(s.url+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),keepalive:body&&JSON.stringify(body).length<60000}:{});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;
 }
@@ -45,6 +46,7 @@ async function sync(force){
 }
 const soon=()=>{clearTimeout(timer);timer=setTimeout(()=>sync(),1500)};
 async function turnOn(url){
+  if(navigator.onLine===false)throw new Error('You are offline. Connect to the internet and try again.');
   if(!ready())throw new Error('Open the app from the Home Screen icon first (iPhone needs iOS 16.4 or newer).');
   const s={...load(),url:cleanUrl(url)};save(s);
   if(await Notification.requestPermission()!=='granted')throw new Error('Notifications are blocked. Allow them in iPhone Settings › Notifications › Daily Planner.');
@@ -58,6 +60,7 @@ async function turnOn(url){
   save({...load(),sub:{id:r.id,token:r.token}});last='';await sync(true);
 }
 async function turnOff(){
+  if(navigator.onLine===false)throw new Error('You are offline. Connect to the internet and try again.');
   const s=load();
   try{if(s.sub)await api('/unsubscribe',s.sub)}catch(e){}
   try{const reg=await navigator.serviceWorker.getRegistration(),sub=reg&&await reg.pushManager.getSubscription();sub&&await sub.unsubscribe()}catch(e){}
@@ -101,7 +104,7 @@ P.register({id:'push',label:'Push',render(el){
     pb.disabled=true;say(on?'Turning off…':'Turning on… (choose Allow if iPhone asks)');
     try{if(on){await turnOff();rerender();el.querySelector('.pm').textContent='Turned off. Reminders still work while the app is open.'}
       else{if(!cleanUrl(u.value))throw new Error('Paste your Worker address first.');await turnOn(u.value);rerender();el.querySelector('.pm').textContent='✅ Turned on. Tap “Send a test push” to check it.'}}
-    catch(e){pb.disabled=false;say('Couldn’t turn on: '+errorText(e))}
+    catch(e){pb.disabled=false;say((on?'Couldn’t turn off: ':'Couldn’t turn on: ')+errorText(e))}
   };
   const t=el.querySelector('.pt');
   if(t)t.onclick=async()=>{t.disabled=true;say('Sending…');
