@@ -10,7 +10,7 @@ const ready=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notifica
 const b64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0));
 const cleanUrl=u=>{u=(u||'').trim().replace(/\/+$/,'');if(u&&!/^https?:\/\//.test(u))u='https://'+u;return u};
 async function api(path,body){
-  const s=load(),r=await fetch(s.url+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});
+  const s=load(),r=await fetch(s.url+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),keepalive:body&&JSON.stringify(body).length<60000}:{});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;
 }
 // Everything the Worker should send in the next couple of days, built from the same plan the app uses itself.
@@ -18,19 +18,30 @@ function build(){
   const R=window.Reminders;if(!R||!R.plan||!R.load)return null;
   const rs=R.load(),now=Date.now();
   return {
-    items:R.plan(rs,now).filter(c=>c.at>now-3600000).map(c=>{
+    // A week ahead, so a few days without opening the app still gets reminders. Skipped: anything the app already
+    // handled (shown or deliberately dropped) and anything inside quiet hours (the app drops those for good, so must the Worker).
+    items:R.plan(rs,now,7).filter(c=>c.at>now-3600000&&!(R.state().sent||{})[c.tag]&&!R.quiet(rs,c.at)).map(c=>{
       let m=c.kind==='digest'&&R.digest?R.digest(rs,c.day):c.kind==='eve'&&R.evening?R.evening(rs,c.day):{title:c.title,body:c.body};
-      return m?{k:c.tag,t:c.at,title:m.title,body:m.body}:null;
-    }).filter(Boolean).slice(0,100),
+      // u = give up after this time (never a stale "starts in an hour" two hours late); e = digest/evening, exempt from the daily cap.
+      return m?{k:c.tag,t:c.at,u:c.until||c.at+(R.GRACE||10800000),e:c.kind==='digest'||c.kind==='eve'?1:0,title:m.title,body:m.body}:null;
+    }).filter(Boolean).slice(0,140),
     settings:{tz:Intl.DateTimeFormat().resolvedOptions().timeZone,quietOn:!!rs.quietOn,quietStart:hm(rs.quietStart),quietEnd:hm(rs.quietEnd),cap:4}
   };
 }
-let last='',timer=0;
+let last='',timer=0,settled=false,t0=Date.now();
+// While true, the app holds back its own notifications: the Worker may already have sent them (see sync()).
+const waiting=()=>{const s=load();return !!(s.url&&s.sub)&&!settled&&Date.now()-t0<15000};
 async function sync(force){
-  const s=load();if(!s.url||!s.sub)return;
-  const b=build();if(!b)return;
-  const sig=JSON.stringify(b);if(!force&&sig===last)return;
-  try{await api('/sync',{...s.sub,...b});last=sig}catch(e){if(/unknown subscription/.test(e.message)){save({...s,sub:null})}}
+  const s=load();if(!s.url||!s.sub){settled=true;return}
+  const b=build();if(!b){settled=true;return}
+  const sig=JSON.stringify(b);if(!force&&sig===last&&settled)return;
+  try{
+    const r=await api('/sync',{...s.sub,...b});last=sig;
+    // The Worker says which reminders it already delivered; mark them so the app doesn't show them a second time.
+    if(r&&Array.isArray(r.sent)&&r.sent.length){const st=Store.get('remstate',{});st.sent=st.sent||{};
+      r.sent.forEach(k=>{if(/^\d{4}-\d\d-\d\d\|/.test(k))st.sent[k]=1});Store.set('remstate',st)}
+  }catch(e){if(/unknown subscription/.test(e.message)){save({...s,sub:null})}}
+  finally{settled=true}
 }
 const soon=()=>{clearTimeout(timer);timer=setTimeout(()=>sync(),1500)};
 async function turnOn(url){
@@ -74,8 +85,9 @@ P.register({id:'push',label:'Push',render(el){
 // Keep the Worker's list fresh whenever the app is used.
 const go=()=>{const s=load();if(s.url&&s.sub)soon()};
 addEventListener('load',()=>setTimeout(go,3000));
-document.addEventListener('visibilitychange',()=>{if(document.hidden)sync();else go()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)sync();else{settled=false;t0=Date.now();sync(true).then(()=>window.Reminders&&Reminders.check())}});
 setInterval(go,5*60000);
 addEventListener('storage',go);
-window.Push={sync,turnOn,turnOff};
+addEventListener('online',go);
+window.Push={sync,turnOn,turnOff,waiting};
 })();

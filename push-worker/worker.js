@@ -107,11 +107,19 @@ async function handle(req, env) {
 
   if (path === '/sync') {
     // items: [{k: unique key, t: send time (ms), title, body}] -- the app decides what and when.
-    rec.items = (Array.isArray(body.items) ? body.items : []).slice(0, 150)
-      .filter((i) => i && i.k && Number.isFinite(i.t)).map((i) => ({ k: String(i.k).slice(0, 80), t: i.t, title: String(i.title || 'Daily Planner').slice(0, 80), body: String(i.body || '').slice(0, 240) }));
-    rec.settings = clean(body.settings);
-    await env.PLANNER.put('s:' + rec.id, JSON.stringify(rec));
-    return json({ ok: true, items: rec.items.length });
+    // u = stop trying after this time, e = 1 for the morning/evening summaries (they ignore the daily cap).
+    const items = (Array.isArray(body.items) ? body.items : []).slice(0, 150)
+      .filter((i) => i && i.k && Number.isFinite(i.t)).map((i) => ({ k: String(i.k).slice(0, 80), t: i.t, u: Number.isFinite(i.u) ? i.u : 0, e: i.e ? 1 : 0, title: String(i.title || 'Daily Planner').slice(0, 80), body: String(i.body || '').slice(0, 240) }));
+    const settings = clean(body.settings);
+    // Skip the KV write when nothing changed (the app re-syncs every time it comes to the front; free plan allows 1,000 writes a day).
+    if (JSON.stringify(items) !== JSON.stringify(rec.items) || JSON.stringify(settings) !== JSON.stringify(rec.settings)) {
+      const fresh = (await env.PLANNER.get('s:' + rec.id, 'json')) || rec; // keep whatever the cron just recorded as sent
+      fresh.items = items; fresh.settings = settings;
+      await env.PLANNER.put('s:' + rec.id, JSON.stringify(fresh));
+      rec.sent = fresh.sent;
+    }
+    // sent: what was already delivered, so the app does not show the same reminder again.
+    return json({ ok: true, items: items.length, sent: Object.keys(rec.sent || {}) });
   }
   if (path === '/unsubscribe') { await env.PLANNER.delete('s:' + rec.id); return json({ ok: true }); }
   if (path === '/test') {
@@ -138,6 +146,11 @@ async function sendDue(env) {
     const keep = rec.items.filter((i) => now - i.t < GRACE * 2);
     if (keep.length !== rec.items.length) { rec.items = keep; dirty = true; }
     for (const k of Object.keys(rec.sent)) if (now - rec.sent[k] > 3 * 86400000) { delete rec.sent[k]; dirty = true; }
+    // Anything that fell in quiet hours, or ran past its own "give up" time, is dropped for good (never a stale reminder).
+    for (const i of rec.items) {
+      if (rec.sent[i.k] || i.t > now) continue;
+      if ((i.u && now > i.u) || inQuiet(set, local(i.t, set.tz))) { rec.sent[i.k] = now; dirty = true; }
+    }
     const due = rec.items.filter((i) => i.t <= now && !rec.sent[i.k]);
     let dead = false;
     if (due.length && !inQuiet(set, l)) {
@@ -145,14 +158,15 @@ async function sendDue(env) {
       const fresh = due.filter((i) => now - i.t <= GRACE).sort((a, b) => a.t - b.t);
       due.filter((i) => now - i.t > GRACE).forEach((i) => { rec.sent[i.k] = now; });
       let list = fresh;
-      if (list.length > 2) { // several at once: one combined notification
+      if (list.filter((i) => !i.e).length > 2) { // several at once: one combined notification
         const k = 'combo|' + now;
-        list.forEach((i) => { rec.sent[i.k] = now; });
-        list = [{ k, title: list.length + ' reminders', body: list.slice(0, 4).map((i) => i.title).join('\n') }];
+        const plain = list.filter((i) => !i.e);
+        plain.forEach((i) => { rec.sent[i.k] = now; });
+        list = list.filter((i) => i.e).concat([{ k, title: plain.length + ' reminders', body: plain.slice(0, 4).map((i) => i.title).join('\n') }]);
       }
       for (const i of list) {
         rec.sent[i.k] = now; dirty = true;
-        if (rec.count.n >= set.cap) continue;
+        if (rec.count.n >= set.cap && !i.e) continue; // summaries ignore the cap
         const r = await push(env, rec.sub, { title: i.title, body: i.body, tag: i.k, url: './#today' });
         if (r === 'gone') { dead = true; break; }
         if (r === 'ok') rec.count.n++;
@@ -162,7 +176,13 @@ async function sendDue(env) {
       // Quiet hours: items that fell inside quiet time are skipped for good once the window is over by more than GRACE (handled above).
     }
     if (dead) await env.PLANNER.delete(name);
-    else if (dirty) await env.PLANNER.put(name, JSON.stringify(rec));
+    else if (dirty) {
+      // The app may have synced while we were sending: re-read, and write back only what the cron owns (sent and count).
+      const cur = (await env.PLANNER.get(name, 'json')) || rec;
+      cur.sent = Object.assign(cur.sent || {}, rec.sent); cur.count = rec.count;
+      for (const k of Object.keys(cur.sent)) if (now - cur.sent[k] > 3 * 86400000) delete cur.sent[k];
+      await env.PLANNER.put(name, JSON.stringify(cur));
+    }
   }
 }
 
