@@ -28,6 +28,7 @@ window.Backup={nudge(view){
 Planner.register({id:'backup',label:'Backup',render(el){
   el.innerHTML='<h2>Back up your data</h2><p class="d">Everything you add is saved only on this phone. Save a backup file now and then, for example to the Files app or iCloud Drive, so you can get it all back if the data is ever cleared.</p><button id="bx">Save a backup file</button><p class="d" id="bl"></p>'+
   '<h2>Protection on this phone</h2><p class="d" id="bp"></p>'+
+  '<h2>Offline use</h2><p class="d" id="bo">Checking…</p>'+
   '<h2>Automatic copies</h2><p class="d">The planner keeps a copy of your data once a day for the last 7 days, on this phone only. These help if something goes wrong in an update, but not if the phone clears all app data, so a backup file is still the safe one.</p><div id="bs"></div>'+
   '<h2>Restore from a backup file</h2><p class="d">Choose a backup file you saved earlier. This replaces what is on this phone now. A copy of the current data is kept first.</p><input type="file" id="bi" accept="application/json,.json"><p id="bm" class="d"></p>';
   window.ICS&&ICS.panel(el);
@@ -68,6 +69,12 @@ Planner.register({id:'backup',label:'Backup',render(el){
       msg('Restored. Reloading…');setTimeout(()=>location.reload(),600);
     }catch(x){msg('That file is not a Planner backup. Nothing was changed.')}
   };
-  lastLine();snaps();status();
+  const offline=async()=>{
+    const r=window.Offline&&await Offline.status(),o=q('#bo');if(!o)return;
+    o.textContent=!r?'Offline use is not set up yet. Open the app once with a connection, from the Home Screen icon.':
+      r.missing.length?'Some app files are not saved yet ('+r.missing.length+' of '+r.total+'). Open the app once with a connection to finish.':
+      'Ready. The whole app is saved on this phone (version '+r.version+') and works with no signal. Your data never needs the internet.';
+  };
+  lastLine();snaps();status();offline();
 }});
 })();

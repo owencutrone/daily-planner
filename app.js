@@ -34,6 +34,23 @@ addEventListener('hashchange',()=>{const id=location.hash.slice(1),on=menu.query
 addEventListener('focusin',e=>{if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))setTimeout(()=>e.target.scrollIntoView({block:'center',behavior:'smooth'}),350)});
 // Ask Safari not to evict saved data
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+// Offline: a small "Offline" pill in the top bar while there is no connection. Everything keeps working;
+// only the optional Push setup needs the internet.
+{
+  const pill=document.createElement('span');pill.id='offp';pill.textContent='Offline';pill.setAttribute('role','status');
+  document.querySelector('header').append(pill);
+  const upd=()=>{pill.hidden=navigator.onLine!==false;document.documentElement.classList.toggle('offline',!pill.hidden)};
+  addEventListener('online',upd);addEventListener('offline',upd);upd();
+}
+// Asks the service worker whether every app file is saved for offline use. Resolves {version,total,missing} or null.
+window.Offline={online:()=>navigator.onLine!==false,status(){
+  if(!('serviceWorker' in navigator))return Promise.resolve(null);
+  return navigator.serviceWorker.ready.then(reg=>new Promise(res=>{
+    const w=reg.active;if(!w)return res(null);
+    const ch=new MessageChannel();const t=setTimeout(()=>res(null),3000);
+    ch.port1.onmessage=e=>{clearTimeout(t);res(e.data)};w.postMessage({type:'offline-status'},[ch.port2]);
+  })).catch(()=>null);
+}};
 // Updates: new service worker takes over at once (see sw.js); show a banner so the user can reload into it
 if('serviceWorker' in navigator){
   const had=!!navigator.serviceWorker.controller;let shown=false;

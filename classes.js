@@ -1,9 +1,9 @@
 // Classes feature. Own data: Store.get('classes', []). Edit only this file.
-// class = {id,name,color,days:[0-6],start,end,assignments:[{id,title,due:'YYYY-MM-DD',done,grade}]}
+// class = {id,name,color,days:[0-6],start,end,assignments:[{id,title,due:'YYYY-MM-DD',done,grade,pri?}]}
+// Tasks can point at a class with task.classId; they show up under Upcoming here (see school.js).
 (function(){
 const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-const COLORS=['#2563eb','#16a34a','#dc2626','#9333ea','#ea580c','#0891b2'];
-const COLOR_NAMES={'#2563eb':'Blue','#16a34a':'Green','#dc2626':'Red','#9333ea':'Purple','#ea580c':'Orange','#0891b2':'Teal'};
+const COLORS=window.School?School.PALETTE:['#2563eb','#16a34a','#dc2626','#9333ea','#ea580c','#0891b2'];
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const fmtDate=d=>new Date(d+'T00:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});
 const fmtTime=t=>{if(!t)return '';const [h,m]=t.split(':');const d=new Date();d.setHours(+h,+m);return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
@@ -166,7 +166,7 @@ Planner.register({
     cssOnce();
     el.innerHTML=`<div class="cl-top"></div><div class="cl-tt"></div>
       <form class="cf"><input class="grow" name="n" placeholder="Add a class (e.g. Biology)" required>
-      <select name="c">${COLORS.map(c=>`<option value="${c}" style="color:${c}">● ${COLOR_NAMES[c]}</option>`).join('')}</select>
+      <input type="hidden" name="c"><div class="grow cl-sw"></div>
       <input type="time" name="s" title="Start"><input type="time" name="e" title="End">
       <div class="grow cdays">${DAYS.map((d,i)=>`<label><input type="checkbox" value="${i}"> ${d}</label>`).join(' ')}</div>
       <button>Add class</button></form>
@@ -178,14 +178,16 @@ Planner.register({
         <label class="cl-r"><span>Remind me before each class</span><input type="checkbox" class="pre-on"></label>
         <label class="cl-r"><span>How long before</span><select class="pre-min">${[10,15,20,30,45,60,90].map(m=>`<option value="${m}">${m>=60?m/60+(m===60?' hour':' hours'):m+' minutes'}</option>`).join('')}</select></label>
         <p class="d">Quiet hours and the daily limit from Reminders still apply. With the Push setup on, these also arrive when the app is closed.</p></div>
-      <h2>Upcoming assignments</h2><ul class="up"></ul>
+      <h2>Coming up</h2><div class="cl-chips"></div><div class="up"></div>
       <h2>Your classes</h2><div class="list"></div>`;
-    const form=el.querySelector('.cf');
+    const form=el.querySelector('.cf'),S=window.School;
+    const pickColor=c=>{form.c.value=c;const w=el.querySelector('.cl-sw');w.innerHTML='';w.append(S.swatches(c,pickColor))};
+    pickColor(S.nextColor(classes));
     form.onsubmit=e=>{e.preventDefault();
       classes.push({id:Date.now(),name:form.n.value.trim(),color:form.c.value,
         days:[...form.querySelectorAll('.cdays input:checked')].map(i=>+i.value),
         start:form.s.value,end:form.e.value,assignments:[]});
-      save();form.reset();draw()};
+      save();form.reset();pickColor(S.nextColor(classes));draw()};
 
     const pre=el.querySelector('.cl-pre'),pp=prefs();
     pre.querySelector('.pre-on').checked=pp.preOn;pre.querySelector('.pre-min').value=pp.preMin;
@@ -231,19 +233,34 @@ Planner.register({
 
     function draw(){
       drawTop();
-      // Upcoming list across all classes
+      // Coming up: open assignments plus tasks linked to a class, grouped by how soon they are due.
       const up=el.querySelector('.up');up.innerHTML='';
-      const all=[];
-      classes.forEach(c=>c.assignments.forEach(a=>{if(!a.done)all.push({c,a})}));
-      all.sort((x,y)=>(x.a.due||'9')<(y.a.due||'9')?-1:1);
-      if(!all.length)up.append(el_('p','empty','Nothing due.'));
-      all.forEach(({c,a})=>{
-        const over=a.due&&a.due<today();
-        const li=el_('li',over?'over':'');li.style.borderLeft='5px solid '+c.color;
-        const cb=el_('input');cb.type='checkbox';cb.onchange=()=>{a.done=true;save();draw()};
-        const box=el_('div','t',a.title);
-        box.append(el_('div','d',c.name+(a.due?' · '+(over?'Overdue ':'Due ')+fmtDate(a.due):'')));
-        li.append(cb,box);up.append(li);
+      const tasks=Store.get('tasks',[]),todayK=today();
+      const filter=S.chips(el.querySelector('.cl-chips'),classes,'classes',()=>draw());
+      const rows=[];
+      classes.forEach(c=>{if(!S.matches(c.id,filter))return;
+        c.assignments.forEach(a=>{if(!a.done)rows.push({day:a.due||null,title:a.title,item:a,c,kind:'a'})});
+        tasks.forEach(t=>{if(!t.done&&!t.repeat&&String(t.classId)===String(c.id))rows.push({day:t.due?t.due.slice(0,10):null,time:t.due&&t.due.slice(11,16)!=='23:59'?t.due.slice(11,16):null,title:t.title,item:t,c,kind:'t'})});
+      });
+      const groups=S.group(rows,todayK);
+      if(!groups.length)up.append(el_('p','sc-none',classes.length?'Nothing due. Nice.':'Add a class below, then add assignments to it.'));
+      groups.forEach(g=>{
+        const h=el_('h3','sc-gh'+(g.id==='over'?' over':''),g.label+' ');h.append(el_('span','',String(g.rows.length)));
+        const ul=el_('ul');
+        g.rows.forEach(({c,item,kind,day,time})=>{
+          const li=el_('li','sc-cl'+(g.id==='over'?' over':''));li.style.setProperty('--cc',c.color);
+          const cb=el_('input');cb.type='checkbox';cb.setAttribute('aria-label','Done');
+          const setDone=v=>{
+            if(kind==='a'){item.done=v;save()}
+            else{const ts=Store.get('tasks',[]),t=ts.find(x=>x.id===item.id);if(t){t.done=v;Store.set('tasks',ts)}}
+            draw();window.Reminders&&Reminders.check()};
+          cb.onchange=()=>{setDone(true);S.doneToast(item.title,()=>setDone(false))};
+          const box=el_('div','t',item.title);box.insertAdjacentHTML('beforeend',S.badge(item));
+          const d=el_('div','d');d.append(el_('span','sc-cn',c.name));
+          d.append((kind==='t'?' · Task':'')+(day?' · '+(g.id==='over'?'Was due ':'Due ')+fmtDate(day)+(time?' '+fmtTime(time):''):''));
+          box.append(d);li.append(cb,box);ul.append(li);
+        });
+        up.append(h,ul);
       });
 
       // Classes with their assignments
@@ -254,20 +271,27 @@ Planner.register({
         const info=el_('div','t',c.name);
         const meet=c.days.map(d=>DAYS[d]).join(' ')+(c.start?' '+fmtTime(c.start)+(c.end?'–'+fmtTime(c.end):''):'');
         if(meet.trim())info.append(el_('div','d',meet));
-        const del=el_('button','x','✕');
-        del.onclick=()=>{if(confirm('Delete '+c.name+' and its assignments?')){classes=classes.filter(k=>k!==c);save();draw()}};
-        head.append(info,del);card.append(head);
+        const del=el_('button','x','✕');del.setAttribute('aria-label','Delete '+c.name);
+        del.onclick=()=>{if(confirm('Delete '+c.name+' and its assignments?')){classes=classes.filter(k=>k!==c);save();
+          const ts=Store.get('tasks',[]);let ch=false;ts.forEach(t=>{if(String(t.classId)===String(c.id)){delete t.classId;ch=true}});if(ch)Store.set('tasks',ts);draw()}};
+        const dot=el_('button','sc-cdot');dot.style.cssText='width:28px;height:28px;min-height:28px;min-width:28px;background:'+c.color;dot.setAttribute('aria-label','Change color');
+        let sw=null;
+        dot.onclick=()=>{if(sw){sw.remove();sw=null;return}
+          sw=S.swatches(c.color,col=>{c.color=col;save();draw()});head.after(sw)};
+        head.append(dot,info,del);card.append(head);
         const tot=c.assignments.length,dn=c.assignments.filter(a=>a.done).length;
+        const openT=tasks.filter(t=>!t.done&&String(t.classId)===String(c.id)).length;
         if(tot){const pr=el_('div','cl-prog');
           pr.innerHTML=`<div class="cl-bar"><div style="width:${Math.round(dn/tot*100)}%;background:${c.color}"></div></div><span class="d">${dn} of ${tot} done</span>`;card.append(pr)}
+        if(openT)card.append(el_('div','d',openT+(openT===1?' open task':' open tasks')+' linked to this class'));
 
         const ul=el_('ul');
         c.assignments.slice().sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1).forEach(a=>{
           const over=!a.done&&a.due&&a.due<today();
           const li=el_('li',(a.done?'done ':'')+(over?'over':''));
-          const cb=el_('input');cb.type='checkbox';cb.checked=a.done;
-          cb.onchange=()=>{a.done=cb.checked;save();draw()};
-          const box=el_('div','t',a.title);
+          const cb=el_('input');cb.type='checkbox';cb.checked=a.done;cb.setAttribute('aria-label','Done');
+          cb.onchange=()=>{a.done=cb.checked;save();draw();if(a.done)S.doneToast(a.title,()=>{a.done=false;save();draw()})};
+          const box=el_('div','t',a.title);if(!a.done)box.insertAdjacentHTML('beforeend',S.badge(a));
           box.append(el_('div','d',(a.due?fmtDate(a.due):'No due date')+(a.grade?' · Grade: '+a.grade:'')));
           const g=el_('button','x','Grade');g.style.color='var(--ac)';
           g.onclick=()=>{const v=prompt('Grade for '+a.title+' (blank to clear)',a.grade||'');
@@ -279,9 +303,9 @@ Planner.register({
         card.append(ul);
 
         const af=el_('form');
-        af.innerHTML='<input class="grow" placeholder="Add assignment" required><input type="date"><input placeholder="Grade (optional)" size="8"><button>Add</button>';
-        af.onsubmit=e=>{e.preventDefault();const [t,d,g]=af.querySelectorAll('input');
-          c.assignments.push({id:Date.now(),title:t.value.trim(),due:d.value||null,done:false,grade:g.value.trim()});
+        af.innerHTML='<input class="grow" placeholder="Add assignment" required><input type="date"><input placeholder="Grade (optional)" size="8">'+S.priSelect('pri','')+'<button>Add</button>';
+        af.onsubmit=e=>{e.preventDefault();const [t,d,g]=af.querySelectorAll('input'),pr=af.querySelector('[name=pri]').value;
+          c.assignments.push({id:Date.now(),title:t.value.trim(),due:d.value||null,done:false,grade:g.value.trim(),...(pr?{pri:pr}:{})});
           save();draw()};
         card.append(af);list.append(card);
       });

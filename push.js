@@ -10,6 +10,7 @@ const ready=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notifica
 const b64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0));
 const cleanUrl=u=>{u=(u||'').trim().replace(/\/+$/,'');if(u&&!/^https?:\/\//.test(u))u='https://'+u;return u};
 async function api(path,body){
+  if(navigator.onLine===false)throw new Error('You are offline. Connect to the internet and try again.');
   const s=load(),r=await fetch(s.url+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),keepalive:body&&JSON.stringify(body).length<60000}:{});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;
 }
@@ -45,6 +46,7 @@ async function sync(force){
 }
 const soon=()=>{clearTimeout(timer);timer=setTimeout(()=>sync(),1500)};
 async function turnOn(url){
+  if(navigator.onLine===false)throw new Error('You are offline. Connect to the internet and try again.');
   if(!ready())throw new Error('Open the app from the Home Screen icon first (iPhone needs iOS 16.4 or newer).');
   const s={...load(),url:cleanUrl(url)};save(s);
   if(await Notification.requestPermission()!=='granted')throw new Error('Notifications are blocked. Allow them in iPhone Settings › Notifications › Daily Planner.');
@@ -58,6 +60,7 @@ async function turnOn(url){
   save({...load(),sub:{id:r.id,token:r.token}});last='';await sync(true);
 }
 async function turnOff(){
+  if(navigator.onLine===false)throw new Error('You are offline. Connect to the internet and try again.');
   const s=load();
   try{if(s.sub)await api('/unsubscribe',s.sub)}catch(e){}
   try{const reg=await navigator.serviceWorker.getRegistration(),sub=reg&&await reg.pushManager.getSubscription();sub&&await sub.unsubscribe()}catch(e){}
@@ -77,7 +80,7 @@ P.register({id:'push',label:'Push alerts',render(el){
   el.querySelector('.pb').onclick=async()=>{
     say('Working…');
     try{if(on){await turnOff();say('Turned off.')}else{if(!cleanUrl(u.value))throw new Error('Paste your Worker address first.');await turnOn(u.value);say('Turned on.')}P.features.find(f=>f.id==='push').render(el)}
-    catch(e){say('Could not turn on: '+e.message)}
+    catch(e){say((on?'Could not turn off: ':'Could not turn on: ')+e.message)}
   };
   const t=el.querySelector('.pt');
   if(t)t.onclick=async()=>{say('Sending…');try{const r=await api('/test',load().sub);say(r.result==='ok'?'Sent. It should arrive in a few seconds.':'The push service did not accept it ('+r.result+').')}catch(e){say('Failed: '+e.message)}};
