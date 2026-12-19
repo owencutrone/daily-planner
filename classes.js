@@ -3,6 +3,7 @@
 (function(){
 const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const COLORS=['#2563eb','#16a34a','#dc2626','#9333ea','#ea580c','#0891b2'];
+const COLOR_NAMES={'#2563eb':'Blue','#16a34a':'Green','#dc2626':'Red','#9333ea':'Purple','#ea580c':'Orange','#0891b2':'Teal'};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const fmtDate=d=>new Date(d+'T00:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});
 const fmtTime=t=>{if(!t)return '';const [h,m]=t.split(':');const d=new Date();d.setHours(+h,+m);return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
@@ -165,7 +166,7 @@ Planner.register({
     cssOnce();
     el.innerHTML=`<div class="cl-top"></div><div class="cl-tt"></div>
       <form class="cf"><input class="grow" name="n" placeholder="Add a class (e.g. Biology)" required>
-      <select name="c">${COLORS.map(c=>`<option value="${c}" style="color:${c}">● Color</option>`).join('')}</select>
+      <select name="c">${COLORS.map(c=>`<option value="${c}" style="color:${c}">● ${COLOR_NAMES[c]}</option>`).join('')}</select>
       <input type="time" name="s" title="Start"><input type="time" name="e" title="End">
       <div class="grow cdays">${DAYS.map((d,i)=>`<label><input type="checkbox" value="${i}"> ${d}</label>`).join(' ')}</div>
       <button>Add class</button></form>
@@ -268,7 +269,7 @@ Planner.register({
           cb.onchange=()=>{a.done=cb.checked;save();draw()};
           const box=el_('div','t',a.title);
           box.append(el_('div','d',(a.due?fmtDate(a.due):'No due date')+(a.grade?' · Grade: '+a.grade:'')));
-          const g=el_('button','x','Grade');g.style.color='#2563eb';
+          const g=el_('button','x','Grade');g.style.color='var(--ac)';
           g.onclick=()=>{const v=prompt('Grade for '+a.title+' (blank to clear)',a.grade||'');
             if(v!==null){a.grade=v.trim();save();draw()}};
           const x=el_('button','x','✕');

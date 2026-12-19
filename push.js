@@ -63,11 +63,11 @@ async function turnOff(){
   try{const reg=await navigator.serviceWorker.getRegistration(),sub=reg&&await reg.pushManager.getSubscription();sub&&await sub.unsubscribe()}catch(e){}
   save({...s,sub:null});
 }
-P.register({id:'push',label:'Push',render(el){
+P.register({id:'push',label:'Push alerts',render(el){
   const s=load(),on=!!s.sub;
   el.innerHTML=`<div class="ccard"><div class="chead">Reminders when the app is closed</div>
-    <p class="d">Optional. Needs your own free Cloudflare Worker (about 5 minutes, steps in <b>push-worker/SETUP.md</b> in the project). Until you paste its address here, nothing changes.</p>
-    <p class="d">${on?'✅ On. Reminders are sent by your Worker even when the app is closed.':s.url?'Not turned on yet.':'Off.'}</p>
+    <p class="d">Optional and a bit technical: you can skip this and everything else still works. Normally reminders arrive while the app is open or was used recently. To get them even when the app is fully closed, set up a free Cloudflare Worker once (about 5 minutes, steps in <b>push-worker/SETUP.md</b> in the project), then paste its web address below.</p>
+    <p class="d">Status: ${on?'✅ on. Your Worker sends reminders even when the app is closed.':s.url?'address saved, not turned on yet.':'off.'}</p>
     <input class="pu" type="url" placeholder="https://daily-planner-push.yourname.workers.dev" style="width:100%;box-sizing:border-box" value="">
     <button class="pb" style="width:100%;margin-top:8px;padding:12px">${on?'Turn off':'Turn on'}</button>
     ${on?'<button class="pt" style="width:100%;margin-top:8px;padding:12px">Send a test push</button>':''}

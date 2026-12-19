@@ -179,7 +179,7 @@ P.register({
       <div class="ccard rm-card"><div class="chead">Daily summary</div>
         ${tog('digestOn','Morning summary (one notification)')}${tim('digestTime','Morning time')}
         ${tog('eveningOn','Evening check-in')}${tim('eveningTime','Evening time')}
-        ${tog('workoutOn','Include the workout yes/no')}
+        ${tog('workoutOn','Ask “Did you work out today?” in the summaries')}
         <p class="d">The morning summary lists what is overdue and due today, and warns about anything coming up.</p>
         <div class="d" style="margin-top:8px">Heads-up in the morning summary:</div>
         ${[7,3,1].map(n=>tog('auto.'+n,n===7?'1 week before':n+(n===1?' day before':' days before'))).join('')}</div>
@@ -223,7 +223,7 @@ P.register({
     function preview(){
       const c=load(),now=Date.now(),st=state(),tk=P.dayKey(new Date(now));
       const list=plan(c,now).filter(x=>x.at>now&&!quiet(c,x.at)&&!st.sent[x.tag]).slice(0,6);
-      const day=ms=>{const k=P.dayKey(new Date(ms));return k===tk?'Today':k===P.addDays(tk,1)?'Tomorrow':k};
+      const day=ms=>{const k=P.dayKey(new Date(ms));return k===tk?'Today':k===P.addDays(tk,1)?'Tomorrow':new Date(ms).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})};
       const text=x=>x.kind==='digest'?'Morning summary':x.kind==='eve'?'Evening check-in':x.title+' · '+x.body.split('.')[0];
       q('.rm-pv').innerHTML=list.length?list.map(x=>`<div class="rm-up"><b>${day(x.at)} ${new Date(x.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}</b><span></span></div>`).join(''):'<p class="d">Nothing scheduled right now.</p>';
       q('.rm-pv').querySelectorAll('span').forEach((e,i)=>e.textContent=text(list[i]));

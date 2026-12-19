@@ -184,11 +184,13 @@ P.QuickAdd={parse,save,describe,repeatText};
 
 // ---------------- UI: floating + button and bottom sheet ----------------
 if(typeof document==='undefined')return;
-const CSS=`#qa-fab{position:fixed;right:18px;bottom:calc(env(safe-area-inset-bottom) + 18px);z-index:15;width:62px;height:62px;border-radius:50%;padding:0;font-size:36px;line-height:1;font-weight:400;background:var(--ac,#c6ff3d);color:var(--on,#111);border:0;box-shadow:0 8px 24px rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
+const CSS=`#qa-fab{position:fixed;right:calc(env(safe-area-inset-right) + 18px);bottom:calc(env(safe-area-inset-bottom) + 18px);z-index:15;width:62px;height:62px;border-radius:50%;padding:0;font-size:36px;line-height:1;font-weight:400;background:var(--ac,#c6ff3d);color:var(--on,#111);border:0;box-shadow:0 8px 24px rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
 #qa-fab:active{transform:scale(.92)}
 #qa-scrim{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55)}
 #qa-sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;background:var(--card,#1b1b1a);border-radius:24px 24px 0 0;padding:10px 16px calc(env(safe-area-inset-bottom) + 14px);box-shadow:0 -10px 40px rgba(0,0,0,.6);max-width:640px;margin:0 auto;max-height:90dvh;overflow-y:auto}
 #qa-sheet[hidden],#qa-scrim[hidden]{display:none}
+body.qa-typing #qa-fab,body.qa-nofab #qa-fab{display:none}
+#qa-x{display:block;width:100%;margin-top:8px;background:none;color:var(--mute,#8e897f);border:2px solid var(--line,#2e2d2b)}
 .qa-grab{width:44px;height:5px;border-radius:3px;background:var(--line,#2e2d2b);margin:0 auto 12px}
 #qa-in{display:block;width:100%;font-size:22px;font-weight:700;padding:16px;margin:0;border-radius:16px;background:var(--bg,#111);letter-spacing:-.01em}
 .qa-prev{margin:12px 0 4px;padding:12px 14px;border-radius:14px;background:var(--card2,#232322);min-height:52px;display:flex;flex-direction:column;gap:3px}
@@ -204,7 +206,7 @@ const CSS=`#qa-fab{position:fixed;right:18px;bottom:calc(env(safe-area-inset-bot
 #qa-add[disabled]{opacity:.35}
 .qa-ex{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .qa-ex button{padding:8px 12px;font-size:14px;font-weight:600;border-radius:999px;background:var(--card2,#232322);color:var(--mute,#8e897f);border:1.5px solid var(--line,#2e2d2b)}
-#qa-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 96px);z-index:50;background:var(--ac,#c6ff3d);color:var(--on,#111);padding:12px 18px;border-radius:14px;font-weight:800;max-width:88vw;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.5)}`;
+#qa-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 96px);z-index:50;background:var(--ac,#c6ff3d);color:var(--on,#111);padding:12px 18px;border-radius:14px;font-weight:800;max-width:88vw;text-align:center;overflow-wrap:anywhere;box-shadow:0 8px 24px rgba(0,0,0,.5)}`;
 const st=document.createElement('style');st.textContent=CSS;document.head.append(st);
 const mk=(tag,id,cls)=>{const e=document.createElement(tag);if(id)e.id=id;if(cls)e.className=cls;return e};
 const fab=mk('button','qa-fab');fab.textContent='+';fab.setAttribute('aria-label','Quick add');fab.type='button';
@@ -213,7 +215,7 @@ const sheet=mk('div','qa-sheet');sheet.hidden=true;
 sheet.innerHTML=`<div class="qa-grab"></div><input id="qa-in" type="text" enterkeyhint="done" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" placeholder="dentist tomorrow 3pm">
 <div class="qa-prev empty" id="qa-prev"></div><div class="qa-note" id="qa-note" hidden></div>
 <div class="qa-kinds" id="qa-kinds"></div><select id="qa-cls" hidden></select>
-<button id="qa-add" type="button" disabled>Add</button><div class="qa-ex" id="qa-ex"></div>`;
+<button id="qa-add" type="button" disabled>Add</button><div class="qa-ex" id="qa-ex"></div><button id="qa-x" type="button">Cancel</button>`;
 document.body.append(fab,scrim,sheet);
 const inp=sheet.querySelector('#qa-in'),prev=sheet.querySelector('#qa-prev'),note=sheet.querySelector('#qa-note'),
   kinds=sheet.querySelector('#qa-kinds'),clsSel=sheet.querySelector('#qa-cls'),add=sheet.querySelector('#qa-add'),ex=sheet.querySelector('#qa-ex');
@@ -256,11 +258,18 @@ function toast(t){const d=mk('div','qa-toast');d.textContent=t;document.body.app
 function commit(){
   update();if(add.disabled)return;
   const r=cur;save(r);close();
-  toast('Added '+KIND[r.kind][1].toLowerCase()+': '+r.title);
+  toast('Added '+KIND[r.kind][1].toLowerCase()+': '+(r.title.length>40?r.title.slice(0,38).trim()+'…':r.title));
   try{if(typeof show==='function')show(location.hash.slice(1))}catch(e){}
   window.Reminders&&Reminders.check&&Reminders.check();
 }
-fab.onclick=open;scrim.onclick=close;add.onclick=commit;
+fab.onclick=open;scrim.onclick=close;add.onclick=commit;sheet.querySelector('#qa-x').onclick=close;
+// On iPhone a fixed button rides on top of the keyboard and covers what you are typing, so hide it while a
+// field on the page has focus. Import has its own sticky "Add to calendar" bar that the button would cover.
+const field=e=>e&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)&&e.type!=='checkbox'&&!sheet.contains(e);
+document.addEventListener('focusin',e=>document.body.classList.toggle('qa-typing',field(e.target)));
+document.addEventListener('focusout',()=>setTimeout(()=>document.body.classList.toggle('qa-typing',field(document.activeElement)),50));
+const tabFab=()=>document.body.classList.toggle('qa-nofab',location.hash==='#import');
+addEventListener('hashchange',tabFab);tabFab();
 inp.addEventListener('input',update);
 inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();commit()}if(e.key==='Escape')close()});
 if(window.visualViewport){visualViewport.addEventListener('resize',lift);visualViewport.addEventListener('scroll',lift)}

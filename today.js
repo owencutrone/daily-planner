@@ -54,9 +54,9 @@ Planner.register({
       if(st.hidden||(s1&&s2&&s3)){box.innerHTML='';return}
       box.innerHTML=`<div class="td-card"><b>Quick setup</b>
         <div class="td-step${s1?' ok':''}">${s1?'✅':'1.'} Add to Home Screen${s1?'':': tap Share, then “Add to Home Screen”, and open the planner from its icon (needed for notifications on iPhone).'}</div>
-        <div class="td-step${s2?' ok':''}">${s2?'✅':'2.'} Pick your daily anchor${s2?'':`: “After I <input class="td-anc" placeholder="have breakfast" size="14">, I open my planner.” <button class="td-sv">Save</button>`}</div>
-        <div class="td-step${s3?' ok':''}">${s3?'✅':'3.'} Reminders${s3?'':hasItem?`: <button class="td-en">Turn on reminders</button> <button class="td-no td-alt">Not now</button>`:': add your first task or event above, then turn on reminders.'}</div>
-        <button class="td-hide td-alt">Hide this</button></div>`;
+        <div class="td-step${s2?' ok':''}">${s2?'✅':'2.'} Pick a daily habit${s2?'':`: something you already do every day. Right after it, you’ll open the planner.<input class="td-anc" placeholder="e.g. have breakfast" size="14" aria-label="Daily habit"><button class="td-sv">Save habit</button>`}</div>
+        <div class="td-step${s3?' ok':''}">${s3?'✅':'3.'} Reminders${s3?(perm==='granted'?' are on':': skipped for now. Turn them on any time in the Reminders tab.'):hasItem?`: <button class="td-en">Turn on reminders</button> <button class="td-no td-alt">Not now</button>`:': add your first task or event above, then turn on reminders.'}</div>
+        <button class="td-hide td-alt">Hide setup</button></div>`;
       const q=s=>box.querySelector(s);
       if(q('.td-sv'))q('.td-sv').onclick=()=>{const v=q('.td-anc').value.trim();if(v){putSetup({anchor:v});draw()}};
       if(q('.td-en'))q('.td-en').onclick=async()=>{

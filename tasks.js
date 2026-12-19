@@ -27,7 +27,7 @@ Planner.register({
     let tasks=Store.get('tasks',[]),editing=null;
     const save=()=>Store.set('tasks',tasks);
     el.innerHTML=`<form class="tk-f"><input class="grow" placeholder="Add a task" required><input type="datetime-local"><div class="grow tk-rp"></div><button>Add</button><button type="button" class="tk-c" hidden>Cancel</button></form>
-      <h2>To do</h2><ul class="todo"></ul><h2>Done</h2><ul class="done"></ul>`;
+      <h2>To do</h2><ul class="todo"></ul><p class="d tk-tip" hidden>Tap a task to change it. Tick the box when it’s done.</p><h2>Done</h2><ul class="done"></ul>`;
     const form=el.querySelector('.tk-f'),[title,due]=form.querySelectorAll('input'),cancel=el.querySelector('.tk-c');
     const rp=R().picker(el.querySelector('.tk-rp'),()=>due.value.slice(0,10));
     due.addEventListener('change',()=>rp.refresh());
@@ -71,6 +71,7 @@ Planner.register({
         const ul=el.querySelector('.'+cls);ul.innerHTML='';
         list.sort(ord).forEach(([t,day,d])=>ul.append(rowFor(t,day,d)));
       }
+      el.querySelector('.tk-tip').hidden=!todo.length;
     };
     form.onsubmit=async e=>{e.preventDefault();
       const rule=rp.get();let dv=due.value||null;
@@ -80,6 +81,7 @@ Planner.register({
       else if(!editing.t.repeat){Object.assign(editing.t,v);if(rule)editing.t.repeat=rule;else delete editing.t.repeat}
       else{
         const scope=await R().choose('Change “'+editing.t.title+'”');if(!scope)return;
+        if(!dv)dv=editing.day+editing.t.due.slice(10);   // date cleared while editing a repeat: keep its day
         const time=dv.slice(10);
         R().apply({list:tasks,item:editing.t,occDay:editing.day,newDay:dv.slice(0,10),scope,rule,startOf:dayOf,
           setStart:(t,d)=>{t.due=d+t.due.slice(10)},patch:t=>{t.title=v.title;t.due=dayOf(t)+time},

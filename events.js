@@ -4,7 +4,7 @@
 const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const load=()=>Store.get('events',[]);
-const times=e=>e.start?e.start+(e.end?'–'+e.end:''):'All day';
+const times=e=>e.start?Planner.clock(e.start)+(e.end?' – '+Planner.clock(e.end):''):'All day';
 const R=()=>window.Recurrence;
 Planner.register({
   id:'events',label:'Events',
@@ -25,7 +25,8 @@ Planner.register({
       <h2 class="ev-h">Add event</h2>
       <form class="ev-f"><input class="grow" placeholder="Event title" required>
       <input type="date" required><input type="time"><input type="time">
-      <input class="grow" placeholder="Notes"><div class="grow ev-rp"></div><button>Save</button><button type="button" class="ev-c" hidden>Cancel</button></form>`;
+      <p class="d grow ev-tip">Leave the times empty for an all-day event.</p>
+      <input class="grow" placeholder="Notes (optional)"><div class="grow ev-rp"></div><button>Save</button><button type="button" class="ev-c" hidden>Cancel</button></form>`;
     const q=s=>el.querySelector(s);
     const [ti,da,st,en,no]=q('.ev-f').querySelectorAll('input');
     const rp=R().picker(q('.ev-rp'),()=>da.value);
@@ -58,6 +59,7 @@ Planner.register({
         const k=key(cur),list=occOn(k).sort(byTime);
         if(!list.length){body.innerHTML='<p class="empty">No events this day.</p>';return}
         const ul=document.createElement('ul');list.forEach(e=>ul.append(item(e,k)));body.append(ul);
+        const tip=document.createElement('p');tip.className='d';tip.textContent='Tap an event to change it.';body.append(tip);
       }else{
         q('.ev-t').textContent=cur.toLocaleDateString([],{month:'long',year:'numeric'});
         const first=new Date(cur.getFullYear(),cur.getMonth(),1),n=new Date(cur.getFullYear(),cur.getMonth()+1,0).getDate();

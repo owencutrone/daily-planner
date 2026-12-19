@@ -38,3 +38,13 @@ li.over .d{overflow-wrap:anywhere}
 /* assignment inline form */
 #view form.af{flex-wrap:wrap}
 #view .rp select.rp-f{width:100%;min-height:48px}
+/* Audit pass (iPhone): bigger taps, clearer labels */
+#view .cal-p,#view .cal-n{min-width:48px}
+#view summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer}
+#view summary.d{display:inline-flex;padding:0 4px}
+#view label.rv-r{min-height:44px}
+#view .bk-nudge a{display:inline-block;padding:10px 4px;color:var(--ac);font-weight:700}
+#view .cf .cdays::before{content:"Meets on";flex:1 1 100%;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+#view .cf .cdays input{width:24px;height:24px}
+#view .ev-tip{margin:-4px 0 0}
+#view .td-step .td-anc{margin-top:10px}
