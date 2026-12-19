@@ -1,11 +1,11 @@
 // Bump CACHE_VERSION whenever any file changes (one above the latest on main).
 // To add a file to the offline cache, add one line to SHELL below.
-const CACHE_VERSION=54,C='planner-v'+CACHE_VERSION;
+const CACHE_VERSION=58,C='planner-v'+CACHE_VERSION;
 const SHELL=[
   './','index.html','manifest.webmanifest',
   'editorial.css','polish.css','layout.css',
   'store.js','recurrence.js','school.js','today.js','calendar.js','tasks.js','events.js','import.js','workouts.js','classes.js','review.js','search.js','quickadd.js',
-  'undo.js','focus.js','reminders.js','push.js','league.js','ics.js','settings.js','welcome.js','app.js','polish.js',
+  'undo.js','focus.js','reminders.js','push.js','league.js','birthdays.js','ics.js','settings.js','welcome.js','app.js','polish.js',
   'icon-180.png','icon-192.png','icon-512.png'
 ];
 // cache:'reload' skips the browser's HTTP cache, so an update never mixes fresh files with stale copies.

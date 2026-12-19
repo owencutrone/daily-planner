@@ -27,8 +27,8 @@ function monthGrid(y,m){
 }
 const weekDays=cur=>{const s=weekStart(cur);return [0,1,2,3,4,5,6].map(i=>key(new Date(s.getFullYear(),s.getMonth(),s.getDate()+i)))};
 // Dot classes for a day's items: one per type, in a fixed order so days are easy to compare.
-const KIND={Event:'e',Task:'t',Assignment:'a','Workout plan':'w'};
-const ORDER=['e','t','a','w'];
+const KIND={Event:'e',Task:'t',Assignment:'a','Workout plan':'w',Birthday:'b'};
+const ORDER=['b','e','t','a','w'];
 const kindsOf=items=>ORDER.filter(c=>items.some(i=>KIND[i.kind]===c));
 // Day details: all-day items first, then by time. Done tasks sink to the bottom.
 const sortItems=a=>a.slice().sort((x,y)=>(x.done-y.done)||((x.time?1:0)-(y.time?1:0))||((x.time||'')<(y.time||'')?-1:(x.time||'')>(y.time||'')?1:0)||(x.t<y.t?-1:1));
@@ -42,8 +42,8 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const clock=t=>Planner.clock(t);
 const feat=id=>Planner.features.find(f=>f.id===id);
 const due=id=>{const f=feat(id);try{return f&&f.dueItems?f.dueItems():[]}catch(e){return []}};
-const TAB={Event:'events',Task:'tasks',Assignment:'classes','Workout plan':'workouts'};
-const ICON={Event:'🎉',Task:'✅',Assignment:'🎓','Workout plan':'💪'};
+const TAB={Event:'events',Task:'tasks',Assignment:'classes','Workout plan':'workouts',Birthday:'birthdays'};
+const ICON={Event:'🎉',Task:'✅',Assignment:'🎓','Workout plan':'💪',Birthday:'🎂'};
 // One pass over all data -> {'YYYY-MM-DD':[items]}; much faster than asking per day (Year view has 365 days).
 function buildIndex(cur){
   const m={},add=(k,o)=>(m[k]=m[k]||[]).push(o);
@@ -57,6 +57,7 @@ function buildIndex(cur){
   });
   Planner.items().filter(i=>i.kind==='assignment').forEach(a=>add(a.day,{t:a.title,kind:'Assignment',time:'',s:'Due',sub:a.sub||'',done:false,color:a.color,o:a}));
   due('workouts').forEach(w=>add(w.due.slice(0,10),{t:w.title.replace(/^Workout: /,''),kind:'Workout plan',time:'',s:'Planned',sub:'',done:false}));
+  if(G.Birthdays)G.Birthdays.inRange(`${y-1}-01-01`,`${y+1}-12-31`).forEach(x=>add(x.day,{t:G.Birthdays.label(x).replace(/^🎂 /,''),kind:'Birthday',time:'',s:'🎂',sub:x.age?'turns '+x.age:'',done:false}));
   return m;
 }
 const CSS=`
@@ -94,7 +95,7 @@ const CSS=`
 #view .cal-d.won::after{content:"";position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:#ff7a1a}
 #view .cal-dots{display:flex;gap:3px;height:6px}
 #view .cal-dots u,#view .cal-key u{display:block;width:6px;height:6px;border-radius:50%;background:#b061ff}
-#view .cal-dots u.t,#view .cal-key u.t{background:var(--ac)}#view .cal-dots u.a,#view .cal-key u.a{background:#3da5ff}#view .cal-dots u.w,#view .cal-key u.w{background:#ff7a1a}
+#view .cal-dots u.t,#view .cal-key u.t{background:var(--ac)}#view .cal-dots u.a,#view .cal-key u.a{background:#3da5ff}#view .cal-dots u.w,#view .cal-key u.w{background:#ff7a1a}#view .cal-dots u.b,#view .cal-key u.b{background:#ff6fb5}
 #view .cal-key{display:flex;flex-wrap:wrap;gap:4px 14px;margin:10px 2px 0;font-size:12px;font-weight:600;color:var(--mute)}
 #view .cal-key span{display:inline-flex;align-items:center;gap:6px}
 #view .cal-key u.o{background:none;border:1.5px solid #ff7a1a;width:9px;height:9px}
@@ -119,7 +120,7 @@ const CSS=`
 #view .cal-row button.cal-add{background:var(--ac);color:var(--on)}
 #view .cal-items{display:flex;flex-direction:column;gap:6px}
 #view .cal-i{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:12px;padding:12px 12px 12px 0;border-left:4px solid #b061ff;min-height:56px}
-#view .cal-i.t{border-left-color:var(--ac)}#view .cal-i.a{border-left-color:#3da5ff}#view .cal-i.w{border-left-color:#ff7a1a}
+#view .cal-i.t{border-left-color:var(--ac)}#view .cal-i.a{border-left-color:#3da5ff}#view .cal-i.w{border-left-color:#ff7a1a}#view .cal-i.b{border-left-color:#ff6fb5}
 #view .cal-i .tm{width:68px;flex:none;text-align:right;font-size:13px;font-weight:700;color:var(--mute);line-height:1.2}
 #view .cal-i .tx{flex:1;min-width:0;background:none;color:var(--text);padding:0;text-align:left;box-shadow:none;font-weight:700;font-size:17px;letter-spacing:-.02em;line-height:1.2;overflow-wrap:anywhere}
 #view .cal-i .tx small{display:block;font-size:12px;font-weight:600;color:var(--mute);letter-spacing:0;margin-top:2px}
@@ -163,14 +164,14 @@ Planner.register({
       <div class="cal-body"></div>`;
     const q=s=>el.querySelector(s),body=q('.cal-body');
     const days=()=>Store.get('workoutdays',[]);
-    const fmt=(d,o)=>d.toLocaleDateString([],o);
+    const fmt=(d,o)=>Planner.df(o).format(d);
     const itemsOf=k=>idx[k]||[];
     const dots=k=>`<span class="cal-dots">${kindsOf(itemsOf(k)).map(c=>`<u class="${c}"></u>`).join('')}</span>`;
     const todayK=()=>key(new Date());
     const toggle=k=>{const a=days();Store.set('workoutdays',a.includes(k)?a.filter(x=>x!==k):[...a,k].sort());draw()};
     const setMode=(m,d)=>{if(m!==mode)anim=zoom(mode,m)==='in'?'cal-zin':'cal-zout';mode=m;Store.set('calmode',m);if(d)cur=d;adding=null;draw()};
     const toast=t=>{document.querySelectorAll('.cal-toast').forEach(x=>x.remove());const d=document.createElement('div');d.className='cal-toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2000)};
-    const legend=()=>`<div class="cal-key"><span><u class="e"></u>Event</span><span><u class="t"></u>Task</span><span><u class="a"></u>Assignment</span><span><u class="w"></u>Workout plan</span><span><u class="o"></u>Worked out</span></div>`;
+    const legend=()=>`<div class="cal-key"><span><u class="e"></u>Event</span><span><u class="t"></u>Task</span><span><u class="a"></u>Assignment</span><span><u class="w"></u>Workout plan</span>${Store.get('birthdays',[]).length?'<span><u class="b"></u>Birthday</span>':''}<span><u class="o"></u>Worked out</span></div>`;
 
     // ---- one day's items + actions (used by Month, Week and Day) ----
     function itemList(k){
@@ -290,7 +291,10 @@ Planner.register({
       wireDetails(body.querySelector('.cal-det'),k);
     }
     function draw(){
-      if(idxYear!==cur.getFullYear()||!draw.fresh){idx=buildIndex(cur);idxYear=cur.getFullYear()}
+      // Rebuild the day index only when the year, the date or saved data changed (Store.rev), so tapping
+      // around a month with 500+ items stays instant.
+      const ik=cur.getFullYear()+'|'+key(new Date())+'|'+Store.rev;
+      if(idxYear!==ik){idx=buildIndex(cur);idxYear=ik}
       draw.fresh=false;
       const set=new Set(days());
       const segs=[...el.querySelectorAll('.cal-seg button')];
@@ -304,8 +308,6 @@ Planner.register({
       if(anim&&sw){const a=anim;anim='';const tgt=a.startsWith('cal-')?body:sw;tgt.classList.remove('cal-zin','cal-zout');void tgt.offsetWidth;tgt.classList.add(a);
         tgt.addEventListener('animationend',()=>tgt.classList.remove(a),{once:true})}
     }
-    // Item lists can change (a check-off, a new item), so rebuild the index on every draw except pure navigation
-    // within the same year, which the go() / swipe path marks as fresh.
     const go=n=>{cur=shift(cur,mode,n);adding=null;anim=n>0?'in-l':'in-r';draw.fresh=true;draw()};
     el.querySelectorAll('.cal-seg button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
     q('.cal-p').onclick=()=>go(-1);q('.cal-n').onclick=()=>go(1);

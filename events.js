@@ -68,7 +68,7 @@ const remSel=()=>`<label class="fld grow rem-pick"><span>Reminder</span><select 
 const remGet=sel=>sel.value===''?null:sel.value==='off'?'off':+sel.value;
 const remPut=(o,v)=>{if(v==null)delete o.rem;else o.rem=v};
 const nextOcc=(e,t)=>R().occurrences(e.repeat,e.date,t,shift(t,800))[0]||null;
-const fmtDay=(k,today)=>{const d=parse(k),o={weekday:'short',month:'short',day:'numeric'};if(d.getFullYear()!==parse(today).getFullYear())o.year='numeric';return d.toLocaleDateString([],o)};
+const fmtDay=(k,today)=>{const d=parse(k),o={weekday:'short',month:'short',day:'numeric'};if(d.getFullYear()!==parse(today).getFullYear())o.year='numeric';return Planner.df(o).format(d)};
 let view='list'; // remembered while the app is open
 
 Planner.register({
@@ -102,7 +102,8 @@ Planner.register({
     da.addEventListener('change',()=>rp.refresh());
     const formMode=(h,ed)=>{q('.ev-h').textContent=h;q('.ev-c').hidden=!ed&&h==='Add event';q('.ev-dup').hidden=!ed;q('.ev-sv').textContent=ed?'Save changes':'Save'};
     const reset=()=>{editing=null;q('.ev-f').reset();da.value=key(view==='list'?new Date():cur);rp.set(null);rs.value='';formMode('Add event',false)};
-    const toForm=field=>{q('.ev-f').scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>field.focus({preventScroll:true}),250)};
+    const toForm=field=>{const b=q('.ev-body');if(b&&b._lazy)b._lazy.flush();   // draw the rest of the list first so the form stays put
+      q('.ev-f').scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>field.focus({preventScroll:true}),250)};
     // editing = {e, day}: the series (or single event) and the occurrence that was tapped
     const edit=(e,day)=>{editing={e,day};ti.value=e.title;da.value=day;st.value=e.start||'';en.value=e.end||'';lo.value=e.location||'';no.value=e.notes||'';rs.value=e.rem==null?'':String(e.rem);
       const r=R().norm(e.repeat);if(r)delete r.skip;rp.set(r);
@@ -133,7 +134,7 @@ Planner.register({
     const emptyBox=(text,btn)=>{const p=document.createElement('div');p.className='empty ev-empty';const s=document.createElement('p');s.textContent=text;p.append(s);
       if(btn){const b=document.createElement('button');b.type='button';b.textContent='＋ Add an event';b.onclick=()=>{if(!editing)reset();toForm(ti)};p.append(b)}return p};
     const byTime=(a,b)=>((a.start||'')+a.title)<((b.start||'')+b.title)?-1:1;
-    const drawList=body=>{
+    const drawList=(body,lz)=>{
       const today=Planner.dayKey(new Date()),up=L.upcoming(events,today,nextOcc),past=L.past(events,today);
       q('.ev-t').textContent='Upcoming';
       if(!up.length)body.append(emptyBox(L.emptyUpcoming(events.length,past.length),true));
@@ -145,24 +146,29 @@ Planner.register({
         hero.onclick=()=>edit(n.e,n.day);body.append(hero);
         L.group(up,today).forEach(g=>{
           const h=document.createElement('h3');h.className='ev-g';h.textContent=g.label;
-          const cnt=document.createElement('span');cnt.textContent=g.items.length;h.append(cnt);body.append(h);
-          const ul=document.createElement('ul');g.items.forEach(it=>ul.append(item(it.e,it.day,{badge:true,date:g.label!=='Today'&&g.label!=='Tomorrow'})));body.append(ul);
+          const cnt=document.createElement('span');cnt.textContent=g.items.length;h.append(cnt);
+          const ul=document.createElement('ul');lz.add(()=>body.append(h,ul));
+          g.items.forEach(it=>lz.add(()=>ul.append(item(it.e,it.day,{badge:true,date:g.label!=='Today'&&g.label!=='Tomorrow'}))));
         });
-        const tip=document.createElement('p');tip.className='d ev-hint';tip.textContent='Tap an event to edit or duplicate it. Repeating events show their next date.';body.append(tip);
+        const tip=document.createElement('p');tip.className='d ev-hint';tip.textContent='Tap an event to edit or duplicate it. Repeating events show their next date.';lz.add(()=>body.append(tip));
       }
       if(past.length){
         const det=document.createElement('details');det.className='ev-past';
         const sm=document.createElement('summary');sm.textContent='Past events · '+past.length;det.append(sm);
-        const ul=document.createElement('ul');past.slice(0,60).forEach(it=>ul.append(item(it.e,it.day,{badge:true,date:true})));det.append(ul);
+        const ul=document.createElement('ul');det.append(ul);
         if(past.length>60){const p=document.createElement('p');p.className='d';p.textContent='And '+(past.length-60)+' older events (see them in Month view).';det.append(p)}
-        body.append(det);
+        lz.add(()=>body.append(det));
+        past.slice(0,60).forEach(it=>lz.add(()=>ul.append(item(it.e,it.day,{badge:true,date:true}))));
       }
     };
     const draw=()=>{
-      const body=q('.ev-body');body.innerHTML='';
+      const body=q('.ev-body'),lz=Planner.lazy(body);body.innerHTML='';   // long lists draw as you scroll
+      try{drawView(body,lz)}finally{lz.run()}
+    };
+    const drawView=(body,lz)=>{
       ['l','d','m'].forEach(v=>q('.ev-'+v).classList.toggle('on',view===({l:'list',d:'day',m:'month'})[v]));
       el.classList.toggle('ev-listmode',view==='list');
-      if(view==='list'){drawList(body);return}
+      if(view==='list'){drawList(body,lz);return}
       const isToday=view==='day'?key(cur)===key(new Date()):cur.getFullYear()===new Date().getFullYear()&&cur.getMonth()===new Date().getMonth();
       q('.ev-today').classList.toggle('dim',isToday);
       if(view==='day'){
@@ -170,11 +176,11 @@ Planner.register({
         q('.ev-t').textContent=fmtDay(k,today);
         const list=occOn(k).sort(byTime),c=L.countdown(k,today);
         const sub=document.createElement('p');sub.className='d ev-sub';sub.textContent=c.text;body.append(sub);
-        if(!list.length){body.append(emptyBox('Nothing on '+parse(k).toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})+'.',true));return}
+        if(!list.length){body.append(emptyBox('Nothing on '+Planner.df({weekday:'long',month:'long',day:'numeric'}).format(parse(k))+'.',true));return}
         const ul=document.createElement('ul');list.forEach(e=>ul.append(item(e,k)));body.append(ul);
         const tip=document.createElement('p');tip.className='d';tip.textContent='Tap an event to edit or duplicate it.';body.append(tip);
       }else{
-        q('.ev-t').textContent=cur.toLocaleDateString([],{month:'long',year:'numeric'});
+        q('.ev-t').textContent=Planner.df({month:'long',year:'numeric'}).format(cur);
         const first=new Date(cur.getFullYear(),cur.getMonth(),1),n=new Date(cur.getFullYear(),cur.getMonth()+1,0).getDate();
         const busy=new Map(),from=key(first),to=key(new Date(first.getFullYear(),first.getMonth(),n));
         const add=d=>busy.set(d,(busy.get(d)||0)+1);
