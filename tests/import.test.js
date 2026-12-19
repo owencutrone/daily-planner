@@ -117,6 +117,67 @@ const C=[
 ['gym at 3 jan 5',['2027-01-05|gym|15:00']],
 ['jan 5 noon lunch',['2027-01-05|lunch|12:00']],
 ['seven thirty pm movie jan 8',['2027-01-08|movie|19:30']],
+// ---- messy real-life phrasings (stress test, Dec 2026) ----
+['dentist next friday at 3',['2026-12-25|dentist|15:00']],
+['soccer the 3rd',['2027-01-03|soccer']],
+['pick up kids after school friday',['2026-12-25|pick up kids|15:00']],
+['dinner w mom thurs @ 7',['2026-12-24|dinner w mom|19:00']],
+['dentist wed. 2:30',['2026-12-23|dentist|14:30']],
+['dentist weds 2:30pm',['2026-12-23|dentist|14:30']],
+['gym mon, wed and fri',['2026-12-21|gym','2026-12-23|gym','2026-12-25|gym']],
+['gym monday and wednesday 6am',['2026-12-21|gym|06:00','2026-12-23|gym|06:00']],
+['practice tues and thurs 4pm',['2026-12-22|practice|16:00','2026-12-24|practice|16:00']],
+['gym monday and wednesday after school',['2026-12-21|gym|15:00','2026-12-23|gym|15:00']],
+['party sat night',['2026-12-26|party|20:00']],
+['date night next sat',['2026-12-26|date night']],
+['brunch sunday 11',['2026-12-20|brunch|11:00']],
+['coffee w sarah tmrw 10',['2026-12-20|coffee w sarah|10:00']],
+['room 11 meeting tomorrow',['2026-12-20|room 11 meeting']],
+['meeting tomorrow room 11',['2026-12-20|meeting room 11']],
+['dentist jan 5th @ 3:30 and haircut jan 9 @ 10am',['2027-01-05|dentist|15:30','2027-01-09|haircut|10:00']],
+['movie fri 7:30',['2026-12-25|movie|19:30']],
+['dinner fri 6:30',['2026-12-25|dinner|18:30']],
+['lunch w/ amy tmrw 12:30',['2026-12-20|lunch w/ amy|12:30']],
+['dentist jan 5 at 15:00',['2027-01-05|dentist|15:00']],
+['study session tonight at 8',['2026-12-19|study session|20:00']],
+['dentist tonite 7',['2026-12-19|dentist|19:00']],
+['dentist today 4',['2026-12-19|dentist|16:00']],
+['doctor wensday',['2026-12-23|doctor']],
+['doctor thrusday 4pm',['2026-12-24|doctor|16:00']],
+['doctor tuseday',['2026-12-22|doctor']],
+['dentist feburary 3',['2027-02-03|dentist']],
+['appt sept. 9th',['2027-09-09|appt']],
+['dentist 2morrow 3pm',['2026-12-20|dentist|15:00']],
+['dentist nxt tues 4',['2026-12-22|dentist|16:00']],
+['mtg w/ boss tmrw 9am',['2026-12-20|mtg w/ boss|09:00']],
+['dentist this coming friday',['2026-12-25|dentist']],
+['dentist this sat',['2026-12-26|dentist']],
+['brunch sun',['2026-12-20|brunch']],
+['the sun is out tomorrow',['2026-12-20|the sun is out']],
+['work 9-5 monday',['2026-12-21|work|09:00']],
+['work monday 9 to 5',['2026-12-21|work|09:00']],
+['work 10-6 sat',['2026-12-26|work|10:00']],
+['practice 3-5 tomorrow',['2026-12-20|practice|15:00']],
+['practice tomorrow from 3:30 to 5',['2026-12-20|practice|15:30']],
+['read chapters 1-5 by jan 5',['2027-01-05|read chapters 1-5']],
+['dentist jan 5 at 3ish',['2027-01-05|dentist|15:00']],
+['dentist jan 5 around 3',['2027-01-05|dentist|15:00']],
+["dentist jan 5th at 3 o'clock",['2027-01-05|dentist|15:00']],
+['dentist tomorrow morning',['2026-12-20|dentist|09:00']],
+['dinner tomorrow evening',['2026-12-20|dinner|18:00']],
+['dentist in the morning jan 5',['2027-01-05|dentist|09:00']],
+['dentist on monday the 21st at 3',['2026-12-21|dentist|15:00']],
+['grandmas bday dec 27th!!',['2026-12-27|grandmas bday']],
+['jan 5: dentist @ 3, haircut @ 5',['2027-01-05|dentist|15:00','2027-01-05|haircut|17:00']],
+['tomorrow: gym 6am, work 9am, dinner 7pm',['2026-12-20|gym|06:00','2026-12-20|work|09:00','2026-12-20|dinner|19:00']],
+['dentist tomorow at 3 and haircut friday at 10am also gym saturday morning',['2026-12-20|dentist|15:00','2026-12-25|haircut|10:00','2026-12-26|gym|09:00']],
+['- dentist mon 3pm\n- haircut tues 10\n- soccer wed after school',['2026-12-21|dentist|15:00','2026-12-22|haircut|10:00','2026-12-23|soccer|15:00']],
+['dentist friday after school and practice saturday morning',['2026-12-25|dentist|15:00','2026-12-26|practice|09:00']],
+['math test monday, science project due wednesday and history essay friday',['2026-12-21|math test','2026-12-23|science project due','2026-12-25|history essay']],
+['dentist 12/21 at 3, haircut 12/23 at 4:30, gym 12/24',['2026-12-21|dentist|15:00','2026-12-23|haircut|16:30','2026-12-24|gym']],
+['dentist on 12/28 @ 3 and 12/30 @ 4',['2026-12-28|dentist|15:00','2026-12-30|dentist|16:00']],
+['piano on the 3rd, 10th and 17th',['2027-01-03|piano','2027-01-10|piano','2027-01-17|piano']],
+['Dentist - Monday, Dec 21 @ 3:00 PM',['2026-12-21|dentist|15:00']],
 ];
 let fail=0;
 C.forEach(([inp,exp],i)=>{
@@ -126,6 +187,10 @@ C.forEach(([inp,exp],i)=>{
   // a row must never be silently dropped: anything not "ok" has to be flagged for the user
   if(!ok){fail++;console.log('FAIL #'+i,JSON.stringify(inp),'\n   want',JSON.stringify(exp),'\n   got ',JSON.stringify(got))}
 });
+// bare ranges keep their end time, and guessed times say so
+{const end=x=>{const r=parseBlob(x,TODAY,[])[0];return r.start+'-'+r.end};
+ [['work 9-5 monday','09:00-17:00'],['practice tomorrow from 3:30 to 5','15:30-17:00'],['work 10-6 sat','10:00-18:00'],['shift mon 7am-3pm','07:00-15:00']].forEach(([x,v])=>{if(end(x)!==v){fail++;console.log('FAIL range',x,end(x),'want',v)}});
+ const n=parseBlob('pick up kids after school friday',TODAY,[])[0].timeNote||'';if(!/after school/.test(n)){fail++;console.log('FAIL part-of-day note',n)}}
 // categories are conservative: only gym/run/lift/workout words are a Workout
 const cat=x=>parseBlob(x,TODAY,[])[0].cat;
 [['Jets game jan 21','personal'],['hockey practice jan 21','personal'],['Gym jan 5','workout'],['morning run jan 6','workout'],['math test jan 7','exam'],['dinner with mom jan 8','personal']].forEach(([x,c])=>{if(cat(x)!==c){fail++;console.log('FAIL category',x,cat(x),'want',c)}});

@@ -73,8 +73,7 @@ function parse(text,now,classes,forced){
   s=T.normalize(s);
   // dates
   const ds=T.findDates(s,now).filter(d=>d.a.ok);
-  let work=s;
-  ds.slice().reverse().forEach(d=>{work=work.slice(0,d.i)+' '.repeat(d.end-d.i)+work.slice(d.end)});
+  const work=T.maskDates(s,ds);
   const preTitle=s.replace(/\d/g,'');
   const ts=T.findTimes(work,preTitle);
   const spans=ds.map(d=>[d.i,d.end]).concat(ts.map(t=>[t.i,t.end])).sort((a,b)=>b[0]-a[0]);
