@@ -6,6 +6,9 @@ const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)}
 const load=()=>Store.get('events',[]);
 const times=e=>e.start?Planner.clock(e.start)+(e.end?' – '+Planner.clock(e.end):''):'All day';
 const R=()=>window.Recurrence;
+const remSel=()=>`<label class="fld grow rem-pick"><span>Reminder</span><select class="rem-s">${(window.Reminders?Reminders.ITEM_REM:[['','Use my usual reminders']]).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label>`;
+const remGet=sel=>sel.value===''?null:sel.value==='off'?'off':+sel.value;
+const remPut=(o,v)=>{if(v==null)delete o.rem;else o.rem=v};
 Planner.register({
   id:'events',label:'Events',
   dueItems(){
@@ -26,21 +29,21 @@ Planner.register({
       <form class="ev-f"><input class="grow" placeholder="Event title" required>
       <input type="date" required><input type="time"><input type="time">
       <p class="d grow ev-tip">Leave the times empty for an all-day event.</p>
-      <input class="grow" placeholder="Notes (optional)"><div class="grow ev-rp"></div><button>Save</button><button type="button" class="ev-c" hidden>Cancel</button></form>`;
+      <input class="grow" placeholder="Notes (optional)"><div class="grow ev-rp"></div>${remSel()}<button>Save</button><button type="button" class="ev-c" hidden>Cancel</button></form>`;
     const q=s=>el.querySelector(s);
     const [ti,da,st,en,no]=q('.ev-f').querySelectorAll('input');
-    const rp=R().picker(q('.ev-rp'),()=>da.value);
+    const rp=R().picker(q('.ev-rp'),()=>da.value),rs=q('.rem-s');
     da.addEventListener('change',()=>rp.refresh());
-    const reset=()=>{editing=null;q('.ev-f').reset();da.value=key(cur);rp.set(null);q('.ev-h').textContent='Add event';q('.ev-c').hidden=true};
+    const reset=()=>{editing=null;q('.ev-f').reset();da.value=key(cur);rp.set(null);rs.value='';q('.ev-h').textContent='Add event';q('.ev-c').hidden=true};
     // editing = {e, day}: the series (or single event) and the occurrence that was tapped
-    const edit=(e,day)=>{editing={e,day};ti.value=e.title;da.value=day;st.value=e.start||'';en.value=e.end||'';no.value=e.notes||'';
+    const edit=(e,day)=>{editing={e,day};ti.value=e.title;da.value=day;st.value=e.start||'';en.value=e.end||'';no.value=e.notes||'';rs.value=e.rem==null?'':String(e.rem);
       const r=R().norm(e.repeat);if(r)delete r.skip;rp.set(r);
       q('.ev-h').textContent=e.repeat?'Edit repeating event':'Edit event';q('.ev-c').hidden=false;ti.focus()};
     const occOn=day=>events.filter(e=>e.repeat?R().on(e.repeat,e.date,day):e.date===day);
     const item=(e,day)=>{
       const li=document.createElement('li');
       const box=document.createElement('div');box.className='t';box.textContent=(e.repeat?'🔁 ':'')+e.title;
-      const d=document.createElement('div');d.className='d';d.textContent=times(e)+(e.repeat?' · '+R().label(e.repeat,e.date):'')+(e.notes?' · '+e.notes:'');box.append(d);
+      const d=document.createElement('div');d.className='d';d.textContent=times(e)+(e.rem==='off'?' · 🔕':e.rem!=null?' · 🔔 '+(window.Reminders?Reminders.remLabel(e.rem):''):'')+(e.repeat?' · '+R().label(e.repeat,e.date):'')+(e.notes?' · '+e.notes:'');box.append(d);
       box.onclick=()=>edit(e,day);
       const x=document.createElement('button');x.className='x';x.textContent='✕';x.setAttribute('aria-label','Delete');
       x.onclick=async()=>{
@@ -87,13 +90,13 @@ Planner.register({
     q('.ev-imp').onclick=()=>{const b=document.querySelector('#menu [data-id=import]');b&&b.click()};
     q('.ev-c').onclick=reset;
     q('.ev-f').onsubmit=async e=>{e.preventDefault();
-      const v={title:ti.value.trim(),date:da.value,start:st.value,end:en.value,notes:no.value.trim()},rule=rp.get();
-      if(!editing){events.push({id:R().newId(),...v,...(rule?{repeat:rule}:{})})}
-      else if(!editing.e.repeat){Object.assign(editing.e,v);if(rule)editing.e.repeat=rule;else delete editing.e.repeat}
+      const v={title:ti.value.trim(),date:da.value,start:st.value,end:en.value,notes:no.value.trim()},rule=rp.get(),rv=remGet(rs);
+      if(!editing){const n={id:R().newId(),...v,...(rule?{repeat:rule}:{})};remPut(n,rv);events.push(n)}
+      else if(!editing.e.repeat){Object.assign(editing.e,v);remPut(editing.e,rv);if(rule)editing.e.repeat=rule;else delete editing.e.repeat}
       else{
         const scope=await R().choose('Change “'+editing.e.title+'”');if(!scope)return;
         R().apply({list:events,item:editing.e,occDay:editing.day,newDay:v.date,scope,rule,startOf:a=>a.date,setStart:(a,d)=>{a.date=d},
-          patch:a=>Object.assign(a,{title:v.title,start:v.start,end:v.end,notes:v.notes}),fresh:()=>({id:R().newId(),...v})});
+          patch:a=>{Object.assign(a,{title:v.title,start:v.start,end:v.end,notes:v.notes});remPut(a,rv)},fresh:()=>{const n={id:R().newId(),...v};remPut(n,rv);return n}});
       }
       save();cur=parse(v.date);reset();draw()};
     reset();draw();

@@ -66,24 +66,50 @@ async function turnOff(){
   try{const reg=await navigator.serviceWorker.getRegistration(),sub=reg&&await reg.pushManager.getSubscription();sub&&await sub.unsubscribe()}catch(e){}
   save({...s,sub:null});
 }
-P.register({id:'push',label:'Push alerts',render(el){
-  const s=load(),on=!!s.sub;
+// Plain-language result of "Send a test push". The Worker answers ok / gone / fail.
+function testResult(r){
+  if(r==='ok')return '✅ Sent! It should show up on this phone within a few seconds, even if you close the app.';
+  if(r==='gone')return '⚠️ This phone’s push sign-up has expired. Tap “Turn off”, then “Turn on” again to fix it.';
+  return '⚠️ Your Worker is fine, but Apple’s push service didn’t accept the message. Try again in a minute. If it keeps happening, turn Push off and on.';
+}
+function errorText(e){
+  const m=String(e&&e.message||e);
+  if(/Failed to fetch|NetworkError|Load failed|network/i.test(m))return 'Couldn’t reach your Worker. Check the address (it ends in .workers.dev) and that you have internet.';
+  if(/unknown subscription/.test(m))return 'Your Worker doesn’t know this phone anymore. Tap “Turn on” again.';
+  if(/HTTP 404/.test(m))return 'That address answered, but it isn’t the push Worker. Double-check you pasted the Worker address.';
+  return m;
+}
+P.register({id:'push',label:'Push',render(el){
+  const s=load(),on=!!s.sub,perm='Notification' in window?Notification.permission:'unsupported';
+  const st=on?['✅','Push is on','Reminders arrive on time even when the app is fully closed.',1]
+    :!ready()?['📲','Open the app from your Home Screen first','iPhone only allows push for apps on the Home Screen (iOS 16.4 or newer).']
+    :perm==='denied'?['⛔','Notifications are blocked','Open iPhone Settings › Notifications › Daily Planner and turn on Allow Notifications.']
+    :s.url?['🟡','Almost there','Your Worker address is saved. Tap “Turn on” to finish.']
+    :['⚪','Push is off (optional)','Without it, reminders still work while the app is open or was used recently.'];
   el.innerHTML=`<div class="ccard"><div class="chead">Reminders when the app is closed</div>
-    <p class="d">Optional and a bit technical: you can skip this and everything else still works. Normally reminders arrive while the app is open or was used recently. To get them even when the app is fully closed, set up a free Cloudflare Worker once (about 5 minutes, steps in <b>push-worker/SETUP.md</b> in the project), then paste its web address below.</p>
-    <p class="d">Status: ${on?'✅ on. Your Worker sends reminders even when the app is closed.':s.url?'address saved, not turned on yet.':'off.'}</p>
-    <input class="pu" type="url" placeholder="https://daily-planner-push.yourname.workers.dev" style="width:100%;box-sizing:border-box" value="">
-    <button class="pb" style="width:100%;margin-top:8px;padding:12px">${on?'Turn off':'Turn on'}</button>
+    <p style="font-size:17px;font-weight:700;margin:6px 0 2px;${st[3]?'color:#16a34a':''}">${st[0]} ${st[1]}</p><p class="d">${st[2]}</p>
+    ${on?'':`<p class="d"><b>How to set it up:</b></p><div class="d" style="margin:4px 0 10px;line-height:1.5">1. Make your own free Cloudflare Worker (about 5 minutes, steps in <b>push-worker/SETUP.md</b>).<br>2. Paste its address below.<br>3. Tap “Turn on” and choose Allow.</div>`}
+    <label class="fld"><span>Worker address</span><input class="pu" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://daily-planner-push.yourname.workers.dev" ${on?'readonly':''}></label>
+    <button class="pb" style="width:100%;margin-top:10px;padding:12px">${on?'Turn off':'Turn on'}</button>
     ${on?'<button class="pt" style="width:100%;margin-top:8px;padding:12px">Send a test push</button>':''}
-    <p class="d pm"></p></div>`;
+    <p class="d pm" aria-live="polite" style="margin-top:8px"></p>
+    ${on?'<p class="d">Tip: close the app completely before testing to see that it really works when closed.</p>':''}
+    <p class="d"><a href="#reminders" class="pr">Choose which reminders you get</a></p></div>`;
   const u=el.querySelector('.pu'),m=el.querySelector('.pm');u.value=s.url||'';
   const say=t=>m.textContent=t;
-  el.querySelector('.pb').onclick=async()=>{
-    say('Working…');
-    try{if(on){await turnOff();say('Turned off.')}else{if(!cleanUrl(u.value))throw new Error('Paste your Worker address first.');await turnOn(u.value);say('Turned on.')}P.features.find(f=>f.id==='push').render(el)}
-    catch(e){say((on?'Could not turn off: ':'Could not turn on: ')+e.message)}
+  const rerender=()=>P.features.find(f=>f.id==='push').render(el);
+  el.querySelector('.pr').onclick=e=>{const b=document.querySelector('#menu [data-id=reminders]');if(b){e.preventDefault();b.click()}};
+  const pb=el.querySelector('.pb');
+  pb.onclick=async()=>{
+    pb.disabled=true;say(on?'Turning off…':'Turning on… (choose Allow if iPhone asks)');
+    try{if(on){await turnOff();rerender();el.querySelector('.pm').textContent='Turned off. Reminders still work while the app is open.'}
+      else{if(!cleanUrl(u.value))throw new Error('Paste your Worker address first.');await turnOn(u.value);rerender();el.querySelector('.pm').textContent='✅ Turned on. Tap “Send a test push” to check it.'}}
+    catch(e){pb.disabled=false;say((on?'Couldn’t turn off: ':'Couldn’t turn on: ')+errorText(e))}
   };
   const t=el.querySelector('.pt');
-  if(t)t.onclick=async()=>{say('Sending…');try{const r=await api('/test',load().sub);say(r.result==='ok'?'Sent. It should arrive in a few seconds.':'The push service did not accept it ('+r.result+').')}catch(e){say('Failed: '+e.message)}};
+  if(t)t.onclick=async()=>{t.disabled=true;say('Sending…');
+    try{const r=await api('/test',load().sub);say(testResult(r.result));if(r.result==='gone'){save({...load(),sub:null})}}
+    catch(e){say('⚠️ Not sent. '+errorText(e))}finally{t.disabled=false}};
 }});
 // Keep the Worker's list fresh whenever the app is used.
 const go=()=>{const s=load();if(s.url&&s.sub)soon()};
@@ -92,5 +118,5 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)sync();else
 setInterval(go,5*60000);
 addEventListener('storage',go);
 addEventListener('online',go);
-window.Push={sync,turnOn,turnOff,waiting};
+window.Push={sync,turnOn,turnOff,waiting,testResult,errorText};
 })();

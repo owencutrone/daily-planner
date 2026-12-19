@@ -4,6 +4,9 @@
 // day is recorded in `doneDays`, so ticking one day never touches the others.
 (()=>{
 const R=()=>window.Recurrence;
+const remSel=()=>`<label class="fld grow rem-pick"><span>Reminder</span><select class="rem-s">${(window.Reminders?Reminders.ITEM_REM:[['','Use my usual reminders']]).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label>`;
+const remGet=sel=>sel.value===''?null:sel.value==='off'?'off':+sel.value;
+const remPut=(o,v)=>{if(v==null)delete o.rem;else o.rem=v};
 const dayOf=t=>t.due.slice(0,10);
 // The occurrence of a repeating task to show in the list: the latest missed one (last 14 days), else the next one.
 function current(t,today){
@@ -30,14 +33,14 @@ Planner.register({
     const save=()=>Store.set('tasks',tasks);
     el.innerHTML=`<form class="tk-f"><input class="grow" placeholder="Add a task" required><input type="datetime-local">
       ${classes.length?`<select name="cls" aria-label="Class"><option value="">No class</option>${classes.map(c=>`<option value="${c.id}">${String(c.name).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))}</option>`).join('')}</select>`:''}
-      ${S.priSelect('pri','')}<div class="grow tk-rp"></div><button>Add</button><button type="button" class="tk-c" hidden>Cancel</button></form>
+      ${S.priSelect('pri','')}<div class="grow tk-rp"></div>${remSel()}<button>Add</button><button type="button" class="tk-c" hidden>Cancel</button></form>
       <h2>To do</h2><div class="tk-chips"></div><div class="tk-groups"></div><p class="d tk-tip" hidden>Tap a task to change it. Tick the box when it’s done.</p><h2>Done</h2><ul class="done"></ul>`;
     const form=el.querySelector('.tk-f'),[title,due]=form.querySelectorAll('input'),cancel=el.querySelector('.tk-c');
     const clsSel=form.querySelector('[name=cls]'),priSel=form.querySelector('[name=pri]');
-    const rp=R().picker(el.querySelector('.tk-rp'),()=>due.value.slice(0,10));
+    const rp=R().picker(el.querySelector('.tk-rp'),()=>due.value.slice(0,10)),rs=el.querySelector('.rem-s');
     due.addEventListener('change',()=>rp.refresh());
-    const reset=()=>{editing=null;form.reset();rp.set(null);form.querySelector('button').textContent='Add';cancel.hidden=true};
-    const edit=(t,day)=>{editing={t,day};title.value=t.title;
+    const reset=()=>{editing=null;form.reset();rp.set(null);rs.value='';form.querySelector('button').textContent='Add';cancel.hidden=true};
+    const edit=(t,day)=>{editing={t,day};title.value=t.title;rs.value=t.rem==null?'':String(t.rem);
       due.value=day?day+(t.due?t.due.slice(10):'T23:59'):'';
       const r=R().norm(t.repeat);if(r)delete r.skip;rp.set(r);
       if(clsSel)clsSel.value=S.classFor(classes,t.classId)?String(t.classId):'';priSel.value=t.pri||'';
@@ -59,7 +62,7 @@ Planner.register({
       if(!done)box.insertAdjacentHTML('beforeend',S.badge(t));
       const d=document.createElement('div');d.className='d';
       if(c){const cn=document.createElement('span');cn.className='sc-cn';cn.textContent=c.name;d.append(cn,when||t.repeat?' · ':'')}
-      d.append(Planner.fmt(when)+(t.repeat?(when?' · ':'')+R().label(t.repeat,dayOf(t)):''));box.append(d);
+      d.append(Planner.fmt(when)+(t.rem==='off'?' · 🔕':t.rem!=null?' · 🔔 '+(window.Reminders?Reminders.remLabel(t.rem):''):'')+(t.repeat?(when?' · ':'')+R().label(t.repeat,dayOf(t)):''));box.append(d);
       box.onclick=()=>edit(t,day);
       const x=document.createElement('button');x.className='x';x.textContent='✕';x.setAttribute('aria-label','Delete');
       x.onclick=async()=>{
@@ -93,10 +96,10 @@ Planner.register({
       el.querySelector('.tk-tip').hidden=!todo.length;
     };
     form.onsubmit=async e=>{e.preventDefault();
-      const rule=rp.get();let dv=due.value||null;
+      const rule=rp.get(),rv=remGet(rs);let dv=due.value||null;
       if(rule&&!dv)dv=Planner.dayKey(new Date())+'T23:59';
       const v={title:title.value.trim(),due:dv};
-      const extra=t=>{const cv=clsSel&&clsSel.value;if(cv)t.classId=+cv||cv;else delete t.classId;if(priSel.value)t.pri=priSel.value;else delete t.pri;return t};
+      const extra=t=>{const cv=clsSel&&clsSel.value;if(cv)t.classId=+cv||cv;else delete t.classId;if(priSel.value)t.pri=priSel.value;else delete t.pri;remPut(t,rv);return t};
       if(!editing)tasks.push(extra({id:R().newId(),...v,done:false,...(rule?{repeat:rule}:{})}));
       else if(!editing.t.repeat){Object.assign(editing.t,v);extra(editing.t);if(rule)editing.t.repeat=rule;else delete editing.t.repeat}
       else{
