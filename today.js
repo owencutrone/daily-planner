@@ -78,6 +78,9 @@ P.register({
     const refresh=()=>{window.Reminders&&Reminders.check()};
     css();
     let undo=null,undoT=0,timer=0,shownDay='';
+    // A long overdue list would push Today off the screen and slow the home screen down: show the oldest
+    // few and a button for the rest ("Move all to today" still moves every one).
+    const OVER_MAX=20;let showOver=false;
     const draw=()=>{
       const now=new Date(),todayK=P.dayKey(now),soonK=P.addDays(todayK,3),nowMin=now.getHours()*60+now.getMinutes();
       shownDay=todayK;
@@ -93,7 +96,7 @@ P.register({
       const up=L.nextUp(all,todayK,nowMin);
       const total=doneN+leftN,pct=total?Math.round(doneN/total*100):0;
 
-      el.innerHTML=`<div class="td-date"><span class="td-hi">${L.greeting(now.getHours())}</span><b>${now.toLocaleDateString([],{weekday:'long'})}</b><span>${now.toLocaleDateString([],{month:'long',day:'numeric',year:'numeric'})}</span>
+      el.innerHTML=`<div class="td-date"><span class="td-hi">${L.greeting(now.getHours())}</span><b>${P.df({weekday:'long'}).format(now)}</b><span>${P.df({month:'long',day:'numeric',year:'numeric'}).format(now)}</span>
           ${st.anchor?`<div class="td-anchor">After I ${esc(st.anchor)}, I open my planner.</div>`:''}</div>
         <div class="td-habit">
           <div class="td-fire"><b>🔥 ${sN}</b><span>${esc(L.streakLine(sN,best,opened.length))}</span></div>
@@ -104,13 +107,14 @@ P.register({
         <div class="td-wk"></div>
         <div class="td-pri"></div><div class="td-setup"></div>${window.Classes?Classes.strip():''}
         <form class="td-add"><input class="grow" placeholder="Add something for today" required><button>Add</button></form>
-        ${over.length?`<div class="td-overbox"><h2><span>Overdue · ${over.length}</span>${over.length>1?'<button class="td-mvall" type="button">Move all to today</button>':''}</h2><ul class="td-over">${over.map(i=>row(i,todayK)).join('')}</ul></div>`:''}
+        ${over.length?`<div class="td-overbox"><h2><span>Overdue · ${over.length}</span>${over.length>1?'<button class="td-mvall" type="button">Move all to today</button>':''}</h2><ul class="td-over">${over.slice(0,showOver?over.length:OVER_MAX).map(i=>row(i,todayK)).join('')}</ul>${!showOver&&over.length>OVER_MAX?`<button class="td-more" type="button">Show ${over.length-OVER_MAX} more overdue</button>`:''}</div>`:''}
         <h2><span>Today</span>${today.length?`<span class="td-cnt">${today.length}</span>`:''}</h2>${today.length?`<ul>${today.map(i=>row(i,todayK)).join('')}</ul>`:`<p class="td-none">${esc(L.empty({todayK,over:over.length,done:doneN,hour:now.getHours()}))}</p>`}
         ${next.length?`<h2><span>Next 3 days</span></h2><ul>${next.map(i=>row(i,todayK)).join('')}</ul>`:''}
         <div class="td-toast" hidden><span></span><button type="button">Undo</button></div>`;
       const ref=new Map();[...over,...today,...next].forEach(i=>ref.set(i.kind+i.id+'@'+i.day,i));
       el.querySelectorAll('[data-done]').forEach(b=>b.onclick=e=>{e.preventDefault();complete(ref.get(b.dataset.done),b.closest('li,.td-up'))});
       el.querySelectorAll('[data-move]').forEach(b=>b.onclick=e=>{e.stopPropagation();P.moveToToday(ref.get(b.dataset.move));draw();refresh()});
+      const more=el.querySelector('.td-more');if(more)more.onclick=()=>{showOver=true;draw()};
       const ma=el.querySelector('.td-mvall');if(ma)ma.onclick=()=>{over.forEach(i=>P.moveToToday(i));draw();refresh()};
       el.querySelector('.td-add').onsubmit=e=>{e.preventDefault();
         const inp=e.target.querySelector('input'),t=Store.get('tasks',[]);
@@ -127,8 +131,8 @@ P.register({
     }
     function row(i,todayK){
       const over=i.day<todayK;
-      const when=over?'Overdue since '+P.parseDay(i.day).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})
-        :(i.day>todayK?P.parseDay(i.day).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})+(i.time?' · '+P.clock(i.time):''):i.time?P.clock(i.time):i.kind==='event'?'All day':'Due today');
+      const when=over?'Overdue since '+P.dayLabel(i.day)
+        :(i.day>todayK?P.dayLabel(i.day)+(i.time?' · '+P.clock(i.time):''):i.time?P.clock(i.time):i.kind==='event'?'All day':'Due today');
       const k=i.kind+i.id+'@'+i.day,doable=i.kind!=='event';
       const cc=i.color&&/^#[0-9a-f]{3,8}$/i.test(i.color)?i.color:'';
       return `<li class="${over?'over':''}${doable?' td-tap':''}${cc?' sc-cl':''}"${cc?` style="--cc:${cc}"`:''}${doable?` data-done="${k}"`:''}>${doable?`<span class="td-ck" role="checkbox" aria-checked="false" aria-label="Mark ${esc(i.title)} done"></span>`:'<span class="td-ev">📅</span>'}
@@ -234,6 +238,7 @@ function css(){
 .td-updone:active{transform:translateY(-50%) scale(.96)}
 .td-overbox h2{color:var(--bad);border-top-color:var(--bad);align-items:center}
 .td-mvall{background:none;color:var(--bad);border:2px solid var(--bad);padding:6px 10px;min-height:36px!important;font-size:12px;letter-spacing:0;text-transform:none}
+.td-more{display:block;width:100%;margin:2px 0 8px;background:none!important;color:var(--bad)!important;border:1.5px dashed var(--bad);box-shadow:none;font-size:15px}
 .td-cnt{color:var(--mute)}
 li.td-tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
 li.td-tap:active{transform:scale(.985)}
