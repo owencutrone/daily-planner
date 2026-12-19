@@ -16,7 +16,7 @@ Planner.register({
       const next=all.filter(i=>i.day>todayK&&i.day<=soonK).sort((a,b)=>a.day<b.day?-1:order(a,b));
       const st=setup(),anchor=st.anchor?`<div class="td-anchor">After I ${esc(st.anchor)}, I open my planner.</div>`:'';
       el.innerHTML=`<div class="td-date"><b>${now.toLocaleDateString([],{weekday:'long'})}</b><span>${now.toLocaleDateString([],{month:'long',day:'numeric',year:'numeric'})}</span>${anchor}</div>
-        <div class="td-setup"></div>${window.Classes?Classes.strip():''}<div class="td-wk"></div>
+        <div class="td-pri"></div><div class="td-setup"></div>${window.Classes?Classes.strip():''}<div class="td-wk"></div>
         <form class="td-add"><input class="grow" placeholder="Add something for today" required><button>Add</button></form>
         ${over.length?`<h2>Overdue</h2><ul class="td-over">${over.map(row).join('')}</ul>`:''}
         <h2>Today</h2>${today.length?`<ul>${today.map(row).join('')}</ul>`:`<p class="td-none">${over.length?'Nothing else today.':'You\u2019re all clear today. 🎉'}</p>`}
@@ -27,7 +27,7 @@ Planner.register({
       el.querySelector('.td-add').onsubmit=e=>{e.preventDefault();
         const inp=e.target.querySelector('input'),t=Store.get('tasks',[]);
         t.push({id:Date.now(),title:inp.value.trim(),due:todayK+'T23:59',done:false});Store.set('tasks',t);draw();window.Reminders&&Reminders.check()};
-      drawSetup();drawWorkout();
+      drawSetup();drawWorkout();window.Review&&Review.mount(el.querySelector('.td-pri'));
     };
     function row(i){
       const over=i.day<todayK;
