@@ -56,9 +56,9 @@ const L={
     return pick(['Nothing planned yet. Add one small thing above to get going.','A blank page. Add the one thing that would make today a win.','You\u2019re all clear. Add something above, or enjoy the free time. ☀️']);
   },
   streakLine(n,best,hadAny){
-    if(n>=2)return n+'-day streak'+(n>=best&&n>=3?' · your best':'');
-    if(n===1)return hadAny>1?'Day 1 of a new streak':'Day 1. See you tomorrow';
-    return 'Start a streak today';
+    if(n>=2)return n+' days in a row opening your planner'+(n>=best&&n>=3?' · your best':'');
+    if(n===1)return hadAny>1?'Day 1 of a new streak. Open the planner tomorrow to make it 2':'Day 1. Open the planner tomorrow to make it 2';
+    return 'Open the planner each day to build a streak';
   }
 };
 
@@ -224,7 +224,7 @@ function css(){
 .td-mv{flex:none;padding:8px 10px;font-size:13px}
 .td-ev{width:26px;text-align:center;flex:none}
 .td-habit{background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px;display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center}
-.td-fire{display:flex;flex-direction:column}.td-fire b{font-size:30px;font-weight:900;letter-spacing:-.03em;line-height:1}.td-fire span{font-size:12px;color:var(--mute);font-weight:700;margin-top:4px;max-width:130px}
+.td-fire{display:flex;flex-direction:column}.td-fire b{font-size:30px;font-weight:900;letter-spacing:-.03em;line-height:1}.td-fire span{font-size:12px;color:var(--mute);font-weight:700;margin-top:4px;max-width:150px}
 .td-week{display:flex;gap:5px;justify-content:flex-end}.td-week i{font-style:normal;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;color:var(--mute);border:2px solid var(--line)}
 .td-week i.on{background:var(--ac);border-color:var(--ac);color:var(--on)}.td-week i.now:not(.on){border-color:var(--ac);color:var(--ac)}.td-week i.fut{opacity:.45}
 .td-prog{grid-column:1/-1;display:flex;align-items:center;gap:10px}.td-prog span{font-size:13px;color:var(--mute);font-weight:700;white-space:nowrap}
