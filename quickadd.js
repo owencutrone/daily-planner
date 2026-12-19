@@ -14,7 +14,7 @@ const VERBS=/^(call|buy|email|text|pay|send|finish|do|submit|write|clean|pick|ge
 const EVENTW=/\b(birthday|bday|anniversary|party|dinner|lunch|breakfast|brunch|meeting|appointment|appt|dentist|doctor|dr|game|match|concert|flight|trip|wedding|interview|class|lecture|practice|vacation|holiday|date night|show|movie|festival|graduation|funeral|recital|tournament|meetup|hangout|haircut|checkup|therapy|church|rehearsal|shift|gym|workout|yoga|call with|coffee|drinks|reservation|recital|ceremony)\b/i;
 const ACADEMIC=/\b(homework|hw|essay|paper|assignment|quiz|exam|midterm|final|lab report|lab|project|reading|problem set|pset|worksheet|presentation|report|test)\b/i;
 let seq=0;
-const mkId=()=>Date.now()*1000+(seq++%1000);
+const mkId=()=>Date.now()+(seq++%1000);
 
 function takeRepeat(s){
   let m,rep=null;
@@ -194,8 +194,9 @@ const CSS=`#qa-fab{position:fixed;right:18px;bottom:calc(env(safe-area-inset-bot
 .qa-prev{margin:12px 0 4px;padding:12px 14px;border-radius:14px;background:var(--card2,#232322);min-height:52px;display:flex;flex-direction:column;gap:3px}
 .qa-prev b{font-size:18px;letter-spacing:-.01em;line-height:1.25}.qa-prev span{font-size:14px;color:var(--mute,#8e897f);font-weight:600}
 .qa-prev.empty{color:var(--mute,#8e897f);font-size:15px;justify-content:center}
+.qa-ex[hidden]{display:none}
 .qa-kinds{display:flex;gap:8px;margin:10px 0}
-.qa-kinds button{flex:1;padding:11px 4px;font-size:15px;border-radius:12px;background:var(--card2,#232322);color:var(--text,#f3eee4);border:2px solid var(--line,#2e2d2b)}
+.qa-kinds button{flex:1;padding:11px 2px;font-size:14px;white-space:nowrap;border-radius:12px;background:var(--card2,#232322);color:var(--text,#f3eee4);border:2px solid var(--line,#2e2d2b)}
 .qa-kinds button.on{background:var(--ac,#c6ff3d);color:var(--on,#111);border-color:var(--ac,#c6ff3d)}
 .qa-note{font-size:13px;color:#ffb347;font-weight:600;margin:2px 2px 6px}
 #qa-cls{width:100%;margin:0 0 10px;font-size:16px}
