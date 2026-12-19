@@ -1,0 +1,30 @@
+/* Polish layer: motion, press states, empty states, accessibility. Kept separate so feature edits don't collide. */
+:root{--mute:#9a9589}
+input::placeholder{color:#8a867c}
+html{scroll-behavior:auto}
+body{overflow-anchor:none}
+/* smooth tab change */
+#view>*{animation:vin .22s cubic-bezier(.2,.7,.2,1) both}
+@keyframes vin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* press feedback everywhere */
+button,#menu button,li,.ev-c1,.td-card{transition:transform .12s ease,opacity .12s ease,background-color .12s ease}
+#menu button:active{background:var(--card);transform:none;opacity:1}
+.ev-c1:active,li:active{transform:scale(.985)}
+input[type=checkbox]{transition:background-color .12s,border-color .12s,transform .12s}
+input[type=checkbox]:active{transform:scale(.88)}
+input[type=checkbox]:checked{animation:pop .22s ease-out}
+@keyframes pop{50%{transform:scale(1.18)}}
+#menu{will-change:transform,opacity}
+/* keyboard / switch-control focus */
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+input:focus-visible,select:focus-visible{outline-offset:0}
+/* friendly empty states (pure CSS, so any tab that renders an empty list gets one) */
+ul.todo:empty::before{content:"Nothing to do. Add a task above, or enjoy the quiet."}
+ul.done:empty::before{content:"Finished tasks will show up here."}
+ul.todo:empty::before,ul.done:empty::before{display:block;color:var(--mute);font-size:15px;font-weight:600;padding:6px 0 10px}
+/* long lists scroll cheaply: skip rendering off-screen rows */
+li{content-visibility:auto;contain-intrinsic-size:auto 66px}
+#upd{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);z-index:40;animation:vin .25s both}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
