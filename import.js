@@ -6,10 +6,10 @@
 const MON='jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
 const MI=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 const monNum=s=>MI.indexOf(s.slice(0,3).toLowerCase())+1;
-const WD='(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?';
+const WD='(?:mon|tues?|weds|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?';
 const WDN=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
 const WDI=s=>['sun','mon','tue','wed','thu','fri','sat'].indexOf(s.slice(0,3).toLowerCase());
-const WDRE='(?:sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nes(?:day)?)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:ur(?:day)?)?)';
+const WDRE='(?:sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:s|nes(?:day)?)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:ur(?:day)?)?)';
 const addD=(t,n)=>{const d=new Date(t.getFullYear(),t.getMonth(),t.getDate()+n);return {y:d.getFullYear(),m:d.getMonth()+1,d:d.getDate()}};
 // Each pattern: regex + how to read its groups into {m,d,y} (get gets the match and today's date).
 // ok(g) can reject a match (e.g. the word "sat" in "SAT exam").
@@ -19,16 +19,16 @@ const PATS=[
   {re:new RegExp('(?<!(?:\\bat|@)\\s*)\\b(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?('+MON+')\\b\\.?(?:,?\\s*(\\d{4})\\b)?','gi'),get:g=>({m:monNum(g[2]),d:+g[1],y:g[3]?+g[3]:undefined})},
   {re:/(?<![\d\/.])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?![\d\/])/g,get:g=>({m:+g[1],d:+g[2],y:g[3]?(g[3].length===2?2000+ +g[3]:+g[3]):undefined})},
   // relative words
-  {re:/\b(?:day\s+after\s+tomorrow|today|tonight|tonite|tom+or+ow|tmrw?|tmr)\b/gi,get:(g,t)=>{const w=g[0].toLowerCase();return addD(t,/after/.test(w)?2:/^t(om|m)/.test(w)?1:0)}},
+  {re:/\b(?:day\s+after\s+(?:tomorrow|tmrw?)|today|tonight|tonite|tod+ay|tom+or+ow|tom+or+row|tom+or+o|tomm?or?ow|2mor+ow|2mor+o|tmrw?|tmr|tmrrw|tomo)\b|\bthis(?=\s+(?:morning|afternoon|evening)\b)/gi,get:(g,t)=>{const w=g[0].toLowerCase();return addD(t,/after/.test(w)?2:/^(?:t(?:om|m)|2m)/.test(w)?1:0)}},
   {re:/\bnext\s+week\b/gi,get:(g,t)=>addD(t,7)},
   {re:/\b(?:this\s+)?weekend\b/gi,get:(g,t)=>addD(t,(6-t.getDay()+7)%7||7)},
   {re:/\b(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b(?!\s*(?:of\s+)?(?:'+MON+')\b)(?!\s*[ap]\.?m)/gi,
     get:(g,t)=>{const d=+g[1];let y=t.getFullYear(),m=t.getMonth()+1;if(d<t.getDate()){m++;if(m>12){m=1;y++}}return {y,m,d}},ok:g=>+g[1]>=1&&+g[1]<=31},
-  {re:new RegExp('\\b(?:(next|this|on|coming)\\s+)?('+WDRE+')\\b','gi'),
-    ok:g=>!(/^(?:sat|sun)$/i.test(g[2])&&!g[1])&&!(/^[A-Z]{3}$/.test(g[2])),
+  {re:new RegExp('\\b(?:(next|nxt|this(?:\\s+coming)?|on|coming|the\\s+coming)\\s+)?('+WDRE+')\\b(?=(\\s*\\S*))','gi'),
+    ok:g=>!(/^(?:sat|sun)$/i.test(g[2])&&!g[1]&&(/^\s*[a-z]/i.test(g[3])&&!/^\s*(?:night|morning|afternoon|evening|and|or|to|thru|through|at|@|from)\b/i.test(g[3])||/\b(?:the|in|a)\s+$/i.test(g.input.slice(0,g.index))))&&!(/^[A-Z]{3}$/.test(g[2])),
     get:(g,t)=>{
       let diff=(WDI(g[2])-t.getDay()+7)%7||7;
-      if(g[1]&&/^next$/i.test(g[1])&&((t.getDay()+6)%7)+diff<7)diff+=7;
+      if(g[1]&&/^nxt|next$/i.test(g[1])&&((t.getDay()+6)%7)+diff<7)diff+=7;
       return addD(t,diff);}}
 ];
 const valid=(y,m,d)=>{const t=new Date(y,m-1,d);return t.getFullYear()===y&&t.getMonth()===m-1&&t.getDate()===d};
@@ -104,7 +104,7 @@ const CATS={
 };
 const catOf=t=>Object.keys(CATS).find(k=>CATS[k][2].test(t));
 const JOIN='(?:as\\s*well\\s+as|and\\s+also|and|also|plus|then|&|along\\s+with)';
-const tidy=s=>s.replace(new RegExp('^\\s*'+JOIN+'\\b\\s*','i'),'').replace(new RegExp('\\s*\\b'+JOIN+'\\s*$','i'),'').replace(/^[\s\-–—:,.|@•*>·]+|[\s\-–—:,.|@]+$/g,'').replace(/^(?:on|at|by)\s+/i,'').replace(/\s{2,}/g,' ').replace(/^[\s\-–—:,.|@]+|[\s\-–—:,.|@]+$/g,'').trim();
+const tidy=s=>s.replace(new RegExp('^\\s*'+JOIN+'\\b\\s*','i'),'').replace(new RegExp('\\s*\\b'+JOIN+'\\s*$','i'),'').replace(/^[\s\-–—:,.|@•*>·!?]+|[\s\-–—:,.|@!?]+$/g,'').replace(/^(?:on|at|by)\s+/i,'').replace(/\s{2,}/g,' ').replace(/^[\s\-–—:,.|@]+|[\s\-–—:,.|@]+$/g,'').trim();
 // Light typo/case fixes for titles. Returns {t,note}; note is shown in the preview.
 function fixTitle(t){
   let o=t;
@@ -116,30 +116,56 @@ function fixTitle(t){
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
 
 // ---- times: "3pm", "3:30 pm", "15:00", "6-8pm", "noon", "at 7" (attached to the nearest date) ----
-const BARE=/(?:\bat|@)\s*(\d{1,2})(?::(\d{2}))?(?:\s*o.?clock)?\b(?!\s*(?:\/|-\s*\d|st\b|nd\b|rd\b|th\b|[ap]\.?m\b))/gi;
-const EVENING=/\b(dinner|party|movie|game|concert|show|night|date|drinks|bar|supper)\b/i;
+const BARE=/(?:\b(?:at|around|about|abt|by)|@|~)\s*(\d{1,2})(?::(\d{2}))?(?:\s*o.?clock|ish)?\b(?!\s*(?:\/|-\s*\d|st\b|nd\b|rd\b|th\b|[ap]\.?m\b))/gi;
+const EVENING=/\b(dinner|party|movie|game|concert|show|night|tonight|tonite|evening|date|drinks|bar|supper|pm)\b/i;
+// Blank the dates out of a line (same length) so their digits are not read as times.
+// « and » mark where each date was, so a time right next to one ("sunday 11", "fri after school") can be read.
+function maskDates(line,ds){let m=line;
+  ds.slice().reverse().forEach(d=>{const n=d.end-d.i;m=m.slice(0,d.i)+(n>1?'\u00ab'+' '.repeat(n-2)+'\u00bb':' ')+m.slice(d.end)});return m}
+// A bare hour with no am/pm: 1 to 6 is afternoon, 7 to 11 is morning unless it sounds like an evening thing.
+const pmGuess=(h,title)=>h===12||h<=6||(h>=7&&EVENING.test(title));
+// "morning", "after school"... next to a date: a rough time, always flagged for checking.
+const PARTS=[[/after\s+school/,'15:00','3 PM'],[/after\s+work/,'17:30','5:30 PM'],[/(?:in\s+the\s+)?morning/,'09:00','9 AM'],[/(?:in\s+the\s+)?afternoon/,'14:00','2 PM'],
+  [/(?:in\s+the\s+)?evening/,'18:00','6 PM'],[/(?:at\s+)?night/,'20:00','8 PM'],[/lunch\s*time|at\s+lunch/,'12:00','noon']];
+const PARTRE='(?:after\\s+school|after\\s+work|(?:in\\s+the\\s+)?(?:morning|afternoon|evening)|(?:at\\s+)?night|lunch\\s*time|at\\s+lunch)';
 function findTimes(s,title){
   const out=[];let w=s;
   const blank=(i,e)=>{w=w.slice(0,i)+' '.repeat(e-i)+w.slice(e)};
   const add=(g,start,end,guess)=>{
-    let i=g.index;const m=/(?:\b(?:at|@|from|around|starting|starts)\s*|@\s*)$/i.exec(s.slice(0,i));if(m)i-=m[0].length;
+    let i=g.index;const m=/(?:\b(?:at|@|from|around|about|starting|starts)\s*|@\s*)$/i.exec(s.slice(0,i));if(m)i-=m[0].length;
     out.push({i,end:g.index+g[0].length,start,endT:end||'',guess:guess||''});blank(i,g.index+g[0].length)};
   let g;
   const H=/\b([01]?\d|2[0-3]):([0-5]\d)\s*(?:-|–|—|to)\s*([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*[ap]\.?m)/gi;
   while((g=H.exec(w))){const a=hhmm(g[1],g[2]),b=hhmm(g[3],g[4]);if(a)add(g,a,b)}
+  // bare ranges with no am/pm ("work 9-5", "practice from 3 to 5"): only after from/at, after work/shift words, or next to a date
+  const BR=new RegExp('(?:\\b(?:from|at)\\s*|@\\s*|(?<=\\b(?:work|working|shift|hours|open)\\s+)|(?<=\\u00bb\\s*)|\\b(?=\\d{1,2}(?::\\d{2})?\\s*(?:-|\u2013|\u2014|to|until|till)\\s*\\d{1,2}(?::\\d{2})?\\s*\\u00ab))(\\d{1,2})(?::(\\d{2}))?\\s*(?:-|\u2013|\u2014|to|until|till)\\s*(\\d{1,2})(?::(\\d{2}))?\\b(?![\\/:\\d]|\\s*[ap]\\.?m)','gi');
+  while((g=BR.exec(w))){const a=+g[1],b=+g[3];if(a<1||a>12||b<1||b>12)continue;
+    const pa=pmGuess(a,title)&&!(a>=7&&b<a)?'pm':'am',pb=pa==='pm'||b<=a||b===12||b<=6?'pm':'am';
+    const st=hhmm(a,g[2],pa),en=hhmm(b,g[4],pb);if(st&&en&&st<en)add(g,st,en)}
   const T=new RegExp(TIME.source,'gi');
   while((g=T.exec(w))){let start,end='';
     if(g[4]){const ap2=g[6],ap1=g[3]||ap2;start=hhmm(g[1],g[2],ap1);end=hhmm(g[4],g[5],ap2);
       if(start&&end&&start>end&&!g[3]){start=hhmm(g[1],g[2],/^p/i.test(ap2)?'am':'pm')||start}}
-    else if(g[7])start=hhmm(g[7],g[8],g[9]);else start=hhmm(g[10],g[11]);
+    else if(g[7])start=hhmm(g[7],g[8],g[9]);
+    else{const h=+g[10];start=/^0/.test(g[10])||h>12||h===0?hhmm(g[10],g[11]):hhmm(h,g[11],pmGuess(h,title)?'pm':'am')}
     if(start)add(g,start,end)}
   const N=/\b(?:12\s+)?(noon|midnight)\b/gi;
   while((g=N.exec(w)))add(g,/^n/i.test(g[1])?'12:00':'00:00');
   BARE.lastIndex=0;
-  while((g=BARE.exec(w))){let h=+g[1];if(h<1||h>12)continue;
-    const pm=h===12||h<=6||(h>=7&&EVENING.test(title));
+  const bare=re=>{while((g=re.exec(w))){let h=+g[1];if(h<1||h>12)continue;
+    const pm=pmGuess(h,title);
     const st=hhmm(h,g[2],pm?'pm':'am');
-    if(st)add(g,st,'',h>=7&&h<12?'Assumed '+h+(pm?' PM':' AM')+'. Check the time':'')}
+    if(st)add(g,st,'',h>=7&&h<12?'Assumed '+h+(pm?' PM':' AM')+'. Check the time':'')}};
+  bare(BARE);
+  // a bare number right after a date ("brunch sunday 11", "coffee tmrw 10, gym fri")
+  bare(/(?<=\u00bb\s*)(\d{1,2})(?::(\d{2}))?(?![\d\/:.])(?=\s*(?:$|[,;!)]|\.(?!\d)|(?:and|also|then|plus|&|for|with)(?![a-z])))/g);
+  // parts of the day right next to a date ("tomorrow morning", "fri after school", "sat night")
+  {const PR=new RegExp('(?<=\\u00bb\\s*)'+PARTRE+'\\b|\\b'+PARTRE.replace('|(?:at\\s+)?night','')+'(?=\\s*(?:on\\s+)?\\u00ab)','gi');
+    const exp=out.length;
+    while((g=PR.exec(w))){const pt=PARTS.find(x=>new RegExp('^'+x[0].source+'$','i').test(g[0].trim()));
+      if(pt){add(g,pt[1],'','Assumed '+pt[2]+' for \u201c'+g[0].trim()+'\u201d. Check the time');out[out.length-1].part=true}}
+    // a part of the day after a real time ("tomorrow morning at 9") is only a hint: put the real times first
+    if(exp)out.sort((a,b)=>(a.part?1:0)-(b.part?1:0));}
   return out;
 }
 // Fix common typos in month and weekday names before parsing.
@@ -178,14 +204,14 @@ function segment(line,today){
   const ds=findDates(line,today).filter(x=>x);
   if(!ds.length)return [];
   // times (search with dates blanked so their digits are not read as times)
-  let masked=line;ds.slice().reverse().forEach(d=>{masked=masked.slice(0,d.i)+' '.repeat(d.end-d.i)+masked.slice(d.end)});
+  const masked=maskDates(line,ds);
   const times=findTimes(masked,line.replace(/\d/g,''));
   const sepIn=x=>new RegExp('(?:^|\\s)'+SEP+'(?:\\s|$)','i').test(x);
   const dist=(t,c)=>t.i>=c.end?t.i-c.end+(sepIn(line.slice(c.end,t.i))?100:0):c.i>=t.end?c.i-t.end+(sepIn(line.slice(t.end,c.i))?100:0):0;
   ds.forEach(d=>d.time=null);
   const used=[];
   times.forEach(t=>{let bi=0,bd=1e9;ds.forEach((c,k)=>{const x=dist(t,c);if(x<bd){bd=x;bi=k}});
-    if(!ds[bi].time){ds[bi].time=t;used.push(t)}});
+    if(!ds[bi].time){ds[bi].time=t;used.push(t)}else if(t.part)used.push(t)});
   // text between dates, with used times taken out
   const cuts=ds.map(d=>[d.i,d.end]).concat(used.map(t=>[t.i,t.end])).sort((a,b)=>a[0]-b[0]);
   const isDate=new Set(ds.map(d=>d.i));
@@ -223,6 +249,17 @@ function segment(line,today){
 }
 const clean=s=>tidy(s.replace(/\(\s*\)|\[\s*\]/g,' ').replace(/\s+(?:on|at|by|from|until|till|the|@)\s*$/i,'').replace(/^\s*(?:on|at|by|from)\s+/i,''));
 
+function splitTimed(line,today){
+  const ds=findDates(line,today);if(ds.length!==1)return null;
+  const d=ds[0],dt=line.slice(d.i,d.end),rest=(line.slice(0,d.i)+' '+line.slice(d.end)).replace(/^[\s:\-–—]+/,'');
+  const timed=x=>{const t=findTimes(x,x.replace(/\d/g,''));if(t.length!==1)return false;
+    return hasWord(x.slice(0,t[0].i)+' '+x.slice(t[0].end))};
+  for(const re of [/\s*(?:,|;|\balso\b|\bthen\b|\bplus\b|&)\s*(?:and\s+|then\s+)?/i,/\s*(?:,|;|\balso\b|\bthen\b|\bplus\b|&|\band\b)\s*(?:and\s+|then\s+)?/i]){
+    const ps=rest.split(new RegExp(re.source,'gi')).map(x=>x.trim()).filter(x=>x&&hasWord(x));
+    if(ps.length>1&&ps.every(timed))return ps.map(x=>x+' '+dt);
+  }
+  return null;
+}
 // text -> rows. `existing` = events already saved (for duplicate detection).
 function parseBlob(text,today,existing){
   today=today||new Date();existing=existing||[];
@@ -233,7 +270,11 @@ function parseBlob(text,today,existing){
     if(!line)return;
     line=normalize(line);
     // weekday names right before a date are noise ("Fri, Oct 3"); an ALL-CAPS "SAT" is an exam, not Saturday
-    line=line.replace(new RegExp('\\b'+WD+'\\.?,?\\s+(?=(?:'+MON+')\\b|\\d{1,2}[\\/.]\\d|\\d{1,2}(?:st|nd|rd|th)\\b|\\d{1,2}\\s+(?:'+MON+')\\b)','gi'),m=>/^(?:SAT|SUN)\b/.test(m)?m:'');
+    line=line.replace(new RegExp('\\b'+WD+'\\.?,?\\s+(?=(?:'+MON+')\\b|\\d{1,2}[\\/.]\\d|(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)\\b|\\d{1,2}\\s+(?:'+MON+')\\b)','gi'),m=>/^(?:SAT|SUN)\b/.test(m)?m:'');
+    // one date and several timed items ("jan 5: dentist @ 3, haircut @ 5", "tomorrow gym 6am and work 9am"):
+    // each item becomes its own line with that date
+    const sub=splitTimed(line,today);
+    if(sub){sub.forEach(x=>rows.push(...parseBlob(x,today,existing.concat(rows.filter(r=>r.date).map(r=>({title:r.title,date:r.date}))))));return}
     const pcs=segment(line,today);
     if(!pcs.length){
       // A line with no date. If it is only a time ("seven", "at 7pm") it belongs to the item above it;
@@ -249,6 +290,9 @@ function parseBlob(text,today,existing){
     // dates with no words of their own ("final exam dec 21 and dec 22") share their neighbour's title
     for(let k=pcs.length-2;k>=0;k--)if(!titles[k]&&pcs[k].gapNext)titles[k]=titles[k+1];
     for(let k=1;k<pcs.length;k++)if(!titles[k]&&pcs[k-1].gapNext)titles[k]=titles[k-1];
+    // ...and their time ("gym mon and wed 6am")
+    for(let k=pcs.length-2;k>=0;k--)if(!pcs[k].time&&pcs[k].gapNext&&pcs[k+1].time)pcs[k].time=pcs[k+1].time;
+    for(let k=1;k<pcs.length;k++)if(!pcs[k].time&&pcs[k-1].gapNext&&pcs[k-1].time)pcs[k].time=pcs[k-1].time;
     pcs.forEach((p,k)=>{
       const d=p.cluster;
       const row={text:p.text.trim(),title:'',date:'',start:'',end:'',notes:'',cat:'personal',include:true,status:'ok'};
@@ -270,7 +314,7 @@ function parseBlob(text,today,existing){
 }
 
 // Shared with quickadd.js (same date/time reading for the one-line Quick Add)
-Planner.text={normalize,findDates,findTimes,clean,fixTitle,withYear};
+Planner.text={normalize,findDates,findTimes,maskDates,clean,fixTitle,withYear};
 
 // ---- Optional AI hook: OFF by default and intentionally not built. ----
 // To add a smarter parser later, set Planner.importAI={enabled:true,parse:async text=>rows}
