@@ -54,15 +54,16 @@ function evening(s,todayK){
 }
 
 // Every notification the app could send today and tomorrow, with its time. Pure: no side effects.
-function plan(s,now){
+// `span` = how many days ahead to plan: 2 for the app itself, 7 for what push.js sends to the Worker.
+function plan(s,now,span=2){
   const todayK=P.dayKey(new Date(now)),out=[];
-  for(let n=0;n<2;n++){
+  for(let n=0;n<span;n++){
     const day=P.addDays(todayK,n);
     if(s.digestOn)out.push({tag:day+'|digest',at:atTime(day,s.digestTime),pri:0,kind:'digest',day});
     if(s.eveningOn)out.push({tag:day+'|eve',at:atTime(day,s.eveningTime),pri:3,kind:'eve',day});
   }
   P.items().forEach(i=>{
-    if(i.day<todayK||i.day>P.addDays(todayK,2))return;
+    if(i.day<todayK||i.day>P.addDays(todayK,span))return;
     const id=i.kind+i.id,start=atTime(i.day,i.time||s.defaultTime);
     if(i.kind==='assignment'){
       if(s.assignOn){
@@ -74,11 +75,11 @@ function plan(s,now){
       return;
     }
     if(i.time&&s.leadOn){
-      out.push({tag:i.day+'|'+id+'|lead',at:start-s.leadMin*60000,until:start,pri:1,item:i,title:i.title,
+      out.push({tag:i.day+'|'+id+'|lead|'+i.time,at:start-s.leadMin*60000,until:start,pri:1,item:i,title:i.title,
         body:i.kind==='event'?'Starts at '+P.clock(i.time)+'. Time to get ready.':'Due at '+P.clock(i.time)+'. Ready to start?'});
     }
     // Without the morning digest, each item still gets one day-of ping at the default send time.
-    if(!s.digestOn)out.push({tag:i.day+'|'+id+'|dayof',at:atTime(i.day,i.time&&hm(i.time)<hm(s.defaultTime)?'07:30':s.defaultTime),pri:1,item:i,
+    if(!s.digestOn)out.push({tag:i.day+'|'+id+'|dayof|'+(i.time||''),at:atTime(i.day,i.time&&hm(i.time)<hm(s.defaultTime)?'07:30':s.defaultTime),pri:1,item:i,
       title:i.title,body:i.time?'Today at '+P.clock(i.time):i.kind==='event'?'All day today.':'Due today.'});
   });
   (P.extraPlan||[]).forEach(f=>{try{out.push(...f(s,now,todayK))}catch(e){}});  // hook: other features add reminders
@@ -108,8 +109,11 @@ function check(){
   // Forget old marks (tags start with their date) so storage stays small.
   const cutoff=P.addDays(todayK,-3);Object.keys(st.sent).forEach(t=>{if(t.slice(0,10)<cutoff)delete st.sent[t]});
   const due=[];
+  // With server push on, the Worker may already have sent what is due. Wait for the first sync (it reports what was sent).
+  const wait=window.Push&&Push.waiting&&Push.waiting();
   plan(s,now).forEach(c=>{
     if(c.at>now||st.sent[c.tag])return;
+    if(wait)return;
     if(quiet(s,c.at)||now-c.at>(c.until?Math.max(0,c.until-c.at):GRACE)){mark(c.tag);return}  // inside quiet hours, or too old: skip for good
     due.push(c);
   });
@@ -140,7 +144,7 @@ async function enable(){
   if(r==='granted')show('Daily Planner','Reminders are on. Your morning summary arrives at '+P.clock(load().digestTime)+'.','welcome');
   return r;
 }
-window.Reminders={check,enable,plan,digest,evening,load};
+window.Reminders={check,enable,plan,digest,evening,load,quiet,state,GRACE};
 setInterval(check,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
 addEventListener('pageshow',check);
