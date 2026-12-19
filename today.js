@@ -105,7 +105,7 @@ P.register({
         </div>
         ${up?upNext(up,todayK):''}
         <div class="td-wk"></div>
-        <div class="td-pri"></div><div class="td-setup"></div>${window.Classes?Classes.strip():''}
+        <div class="td-pri"></div><div class="td-setup"></div>${window.Classes?Classes.strip():''}${window.Birthdays?Birthdays.strip(todayK):''}
         <form class="td-add"><input class="grow" placeholder="Add something for today" required><button>Add</button></form>
         ${over.length?`<div class="td-overbox"><h2><span>Overdue · ${over.length}</span>${over.length>1?'<button class="td-mvall" type="button">Move all to today</button>':''}</h2><ul class="td-over">${over.slice(0,showOver?over.length:OVER_MAX).map(i=>row(i,todayK)).join('')}</ul>${!showOver&&over.length>OVER_MAX?`<button class="td-more" type="button">Show ${over.length-OVER_MAX} more overdue</button>`:''}</div>`:''}
         <h2><span>Today</span>${today.length?`<span class="td-cnt">${today.length}</span>`:''}</h2>${today.length?`<ul>${today.map(i=>row(i,todayK)).join('')}</ul>`:`<p class="td-none">${esc(L.empty({todayK,over:over.length,done:doneN,hour:now.getHours()}))}</p>`}

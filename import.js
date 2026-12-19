@@ -269,6 +269,16 @@ function parseBlob(text,today,existing){
     let line=raw.replace(/^[\s•*·>\-–—]+|^\d{1,2}[.)]\s+(?=\D)/g,'').trim();
     if(!line)return;
     line=normalize(line);
+    // "sam bday march 29": a yearly birthday (saved on the Birthdays tab) instead of a one-time event
+    const BT=typeof window!=='undefined'&&window.BirthdayText,bd=BT&&(BT.parse(raw)||BT.parse(line));
+    if(bd){
+      const BC=window.Birthdays&&window.Birthdays.core,tk=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
+      const date=BC?BC.next(bd,tk).day:'',same=b=>b.name.toLowerCase()===bd.name.toLowerCase()&&b.m===bd.m&&b.d===bd.d;
+      const old=(window.Birthdays&&window.Birthdays.load?window.Birthdays.load():[]).find(same)||rows.some(r=>r.bd&&same(r.bd));
+      rows.push({text:line,title:bd.name,date,start:'',end:'',notes:'',cat:'birthday',bd,bdDate:date,include:!old,status:old?'dup':'ok',
+        dupOf:old?{title:bd.name+'\u2019s birthday',date,bday:true}:null});
+      return;
+    }
     // weekday names right before a date are noise ("Fri, Oct 3"); an ALL-CAPS "SAT" is an exam, not Saturday
     line=line.replace(new RegExp('\\b'+WD+'\\.?,?\\s+(?=(?:'+MON+')\\b|\\d{1,2}[\\/.]\\d|(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)\\b|\\d{1,2}\\s+(?:'+MON+')\\b)','gi'),m=>/^(?:SAT|SUN)\b/.test(m)?m:'');
     // one date and several timed items ("jan 5: dentist @ 3, haircut @ 5", "tomorrow gym 6am and work 9am"):
@@ -323,7 +333,7 @@ Planner.importAI=Planner.importAI||{enabled:false,parse:null};
 
 // ---- Preview helpers (pure, tested in tests/import.test.js) ----
 // Types a row can be saved as: the event categories above, plus 'task' (goes to the Tasks list).
-const TYPES=Object.assign({},CATS,{task:['\u2705','Task']});
+const TYPES=Object.assign({},CATS,{task:['\u2705','Task'],birthday:['\ud83c\udf82','Birthday']});
 // Which preview group a row belongs to. Removed rows are hidden.
 function sectionOf(r){
   if(r.removed)return 'removed';
@@ -333,19 +343,22 @@ function sectionOf(r){
   return 'ready';
 }
 function summarize(rows){
-  const s={ready:0,events:0,tasks:0,look:0,saved:0,nodate:0,removed:0,check:0};
+  const s={ready:0,events:0,tasks:0,birthdays:0,look:0,saved:0,nodate:0,removed:0,check:0};
   rows.forEach(r=>{const k=sectionOf(r);s[k]++;
-    if(k==='ready'){if(r.cat==='task')s.tasks++;else s.events++;if(r.timeNote||r.fix)s.check++}});
+    if(k==='ready'){if(r.cat==='task')s.tasks++;else if(r.cat==='birthday')s.birthdays++;else s.events++;if(r.timeNote||r.fix)s.check++}});
   s.skipped=s.look+s.saved+s.nodate+s.removed;
   return s;
 }
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
-// What "Add all" will save: {events:[...], tasks:[...]}, in date order.
+// What "Add all" will save: {events:[...], tasks:[...], birthdays:[{name,m,d,y?}]}, in date order.
+// A birthday keeps its parsed month/day/year (Feb 29 stays Feb 29) unless its date was changed in the preview.
 function toItems(rows,base){
-  base=base||Date.now();const out={events:[],tasks:[]};
+  base=base||Date.now();const out={events:[],tasks:[],birthdays:[]};
   rows.filter(r=>sectionOf(r)==='ready').sort((a,b)=>(a.date+(a.start||'')).localeCompare(b.date+(b.start||''))).forEach((r,i)=>{
     const title=r.title.trim();
-    if(r.cat==='task')out.tasks.push({id:base+i,title,due:r.date+'T'+(r.start||'23:59'),done:false});
+    if(r.cat==='birthday'){const [,m,d]=r.date.split('-').map(Number),o=r.bd&&r.date===r.bdDate?{...r.bd,name:title}:{name:title,m,d};
+      if(!r.bd||r.date!==r.bdDate){if(r.bd&&r.bd.y&&!(m===2&&d===29&&r.bd.y%4))o.y=r.bd.y}out.birthdays.push(o)}
+    else if(r.cat==='task')out.tasks.push({id:base+i,title,due:r.date+'T'+(r.start||'23:59'),done:false});
     else out.events.push({id:base+i,title,date:r.date,start:r.start||'',end:r.end||'',
       notes:[TYPES[r.cat][0]+' '+TYPES[r.cat][1],r.notes].filter(Boolean).join(' \u00b7 '),cat:r.cat});
   });
@@ -353,8 +366,8 @@ function toItems(rows,base){
 }
 function addLabel(s){
   if(!s.ready)return 'Nothing to add yet';
-  const parts=[];if(s.events)parts.push(plural(s.events,'event'));if(s.tasks)parts.push(plural(s.tasks,'task'));
-  return 'Add all '+s.ready+(parts.length>1||s.tasks?' ('+parts.join(', ')+')':s.ready===1?' event':' events');
+  const parts=[];if(s.events)parts.push(plural(s.events,'event'));if(s.tasks)parts.push(plural(s.tasks,'task'));if(s.birthdays)parts.push(plural(s.birthdays,'birthday'));
+  return 'Add all '+s.ready+(parts.length>1||s.tasks||s.birthdays?' ('+parts.join(', ')+')':s.ready===1?' event':' events');
 }
 
 const STYLE=`.im-box{width:100%;min-height:42vh;font-size:16px;padding:14px;border-radius:14px;border:2px solid var(--ac,#c6ff3d);background:var(--card,#1b1b1a);color:inherit;font-family:inherit;resize:vertical}
@@ -449,7 +462,7 @@ Planner.register({
         const tx=mk('div','im-txt');
         const t=mk('div','im-t'+((r.title||'').trim()?'':' ph'),(r.title||'').trim()||'Add a title');
         const ty=TYPES[r.cat]||TYPES.personal;
-        const meta=[r.start?Planner.clock(r.start):(r.cat==='task'?'Due end of day':'All day'),ty[0]+' '+ty[1]];
+        const meta=r.cat==='birthday'?['Every year',ty[0]+' '+ty[1]+(r.bd&&r.bd.y&&r.date===r.bdDate?' \u00b7 born '+r.bd.y:'')]:[r.start?Planner.clock(r.start):(r.cat==='task'?'Due end of day':'All day'),ty[0]+' '+ty[1]];
         if(r.notes)meta.push(r.notes);
         const m=mk('div','im-m',meta.join(' \u00b7 '));
         if((r.timeNote||r.fix)&&k==='ready')m.append(mk('span','im-flag','Check'));
@@ -474,13 +487,15 @@ Planner.register({
         Object.keys(TYPES).forEach(k=>{const c=btn('im-chip'+(r.cat===k?' on':''),TYPES[k][0]+' '+TYPES[k][1],()=>{r.cat=k;chips.querySelectorAll('.im-chip').forEach(x=>x.classList.toggle('on',x===c));bar()});chips.append(c)});
         ed.append(ti,grid,mk('span','im-lab','Type'),chips);
         const note=t=>ed.append(mk('div','im-note',t));
+        if(r.cat==='birthday'){tm.closest('label').style.visibility='hidden';
+          note('\ud83c\udf82 Saved on the Birthdays tab. You\u2019ll get a reminder the day before, every year.'+(r.bd&&r.bd.m===2&&r.bd.d===29?' Feb 29 is marked on Feb 28 in other years.':''))}
         if(r.fragment&&!r.date)note('No date in this line, so it won\u2019t be added. Pick a date to keep it.');
         else if(!r.date)note('Couldn\u2019t read that date. Pick one above.');
         if(!(r.title||'').trim())note('No title found. Type one above.');
         if(r.status==='dup'&&!r.include){
           const d=mk('div','im-dup'),o=r.dupOf;
           d.append(mk('b',null,'Already saved'+(o?': '+o.title:'')));
-          d.append(mk('div',null,(o?fmtD(o.date)+(o.start?' \u00b7 '+Planner.clock(o.start):''):'An event with this title and date')+' is already in your events.'));
+          d.append(mk('div',null,o&&o.bday?'Already on your Birthdays tab.':(o?fmtD(o.date)+(o.start?' \u00b7 '+Planner.clock(o.start):''):'An event with this title and date')+' is already in your events.'));
           d.append(btn(null,'Add anyway',()=>{r.include=true;r.status='ok';open=null;draw()}));ed.append(d);
         }
         if(r.fix)note(r.fix+'. Check it looks right.');
@@ -518,9 +533,10 @@ Planner.register({
         const it=toItems(rows);
         if(it.events.length){const ev=Store.get('events',[]);ev.push(...it.events);Store.set('events',ev)}
         if(it.tasks.length){const tk=Store.get('tasks',[]);tk.push(...it.tasks);Store.set('tasks',tk)}
-        const parts=[];if(it.events.length)parts.push(plural(it.events.length,'event'));if(it.tasks.length)parts.push(plural(it.tasks.length,'task'));
+        if(it.birthdays.length&&window.Birthdays)it.birthdays.forEach(b=>window.Birthdays.add(b));
+        const parts=[];if(it.events.length)parts.push(plural(it.events.length,'event'));if(it.tasks.length)parts.push(plural(it.tasks.length,'task'));if(it.birthdays.length)parts.push(plural(it.birthdays.length,'birthday'));
         rows=[];open=null;lastRm=null;
-        msg='Added '+parts.join(' and ')+'!'+(it.events.length?' Events show up in your morning summary and as heads-up reminders (see Reminders).':'')+(it.tasks.length?' Tasks are in your Tasks list.':'');
+        msg='Added '+parts.join(' and ')+'!'+(it.events.length?' Events show up in your morning summary and as heads-up reminders (see Reminders).':'')+(it.tasks.length?' Tasks are in your Tasks list.':'')+(it.birthdays.length?' Birthdays are on the Birthdays tab, with a reminder the day before.':'');
         draw();window.scrollTo(0,0);
       };
       wrap.append(addB,sub);bar();el.append(wrap);

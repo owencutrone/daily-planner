@@ -1,5 +1,5 @@
 // Search tab. Read-only: reads each feature's Store key and never writes to them.
-// Reads: tasks, events (imported ones have .cat), classes[].assignments, workoutinfo.
+// Reads: tasks, events (imported ones have .cat), classes[].assignments, workoutinfo, birthdays.
 // Own data: Store 'searchrecent' = ['text', ...] (last 8 searches).
 // Pure logic lives in Search.core (no DOM) so it can be tested in node: tests/search.test.js
 (function(){
@@ -52,9 +52,12 @@ function rep(it,rule,start){
   const t=dk(new Date()),nx=R.occurrences(r,start,t,R.addDays(t,800))[0];
   it.rule=r;it.start=start;it.rep=R.label(r,start);it.done=false;if(nx)it.day=nx;return it;
 }
-const has=(it,a,b)=>it.rule?RC().occurrences(it.rule,it.start,a,b).length>0:!!it.day&&it.day>=a&&it.day<=b;
+const has=(it,a,b)=>it.bd?bdIn(it.bd,a,b):it.rule?RC().occurrences(it.rule,it.start,a,b).length>0:!!it.day&&it.day>=a&&it.day<=b;
+// Birthdays repeat every year (Feb 29 shows on Feb 28 in other years). bd = {m,d}
+const bdOn=(bd,y)=>y+'-'+pad(bd.m)+'-'+pad(bd.m===2&&bd.d===29&&!((y%4===0&&y%100!==0)||y%400===0)?28:bd.d);
+function bdIn(bd,a,b){for(let y=+a.slice(0,4);y<=+b.slice(0,4);y++){const k=bdOn(bd,y);if(k>=a&&k<=b)return true}return false}
 function stamp(it){it.h=((it.title||'')+' \u0001 '+(it.sub||'')+' \u0001 '+(it.notes||'')).toLowerCase();it.t=(it.title||'').toLowerCase();return it}
-// Turn the stored data into one flat, pre-lowercased list. data = {tasks,events,classes,workoutinfo}
+// Turn the stored data into one flat, pre-lowercased list. data = {tasks,events,classes,workoutinfo,birthdays}
 function buildIndex(d){
   const out=[];const tasks=d.tasks||[],events=d.events||[],classes=d.classes||[],wi=d.workoutinfo||{};
   for(let i=0;i<tasks.length;i++){const t=tasks[i];if(!t||t.title==null)continue;
@@ -66,11 +69,16 @@ function buildIndex(d){
       out.push(stamp({type:'class',tab:'classes',title:String(a.title),sub:String(c.name||''),notes:a.grade?'grade '+a.grade:'',day:a.due||null,done:!!a.done,id:a.id}))}}
   for(const k in wi){const w=wi[k];if(!w)continue;const g=(w.groups||[]).join(', '),n=w.note||'';if(!g&&!n)continue;
     out.push(stamp({type:'workout',tab:'workouts',title:g||'Workout',notes:String(n),day:k,done:false}))}
+  const bds=Array.isArray(d.birthdays)?d.birthdays:[],t=dk(d.now||new Date());
+  for(let i=0;i<bds.length;i++){const b=bds[i];if(!b||!b.name||!(b.m>=1&&b.m<=12&&b.d>=1&&b.d<=31))continue;
+    const bd={m:+b.m,d:+b.d};let day=bdOn(bd,+t.slice(0,4));if(day<t)day=bdOn(bd,+t.slice(0,4)+1);
+    const age=b.y?+day.slice(0,4)-b.y:0;
+    const it=stamp({type:'birthday',tab:'birthdays',title:String(b.name)+'’s birthday',notes:age>0?'turns '+age:'',day,bd,rep:'every year',done:false,id:b.id});it.h+=' \u0001 bday birthdays';out.push(it)}
   return out;
 }
 
-const TYPES={task:'Tasks',event:'Events',imported:'Imported',class:'Classes',workout:'Workouts'};
-const ORDER=['task','event','class','workout','imported'];
+const TYPES={task:'Tasks',event:'Events',imported:'Imported',class:'Classes',workout:'Workouts',birthday:'Birthdays'};
+const ORDER=['task','event','birthday','class','workout','imported'];
 
 // Run a search. f = {when:'all'|'today'|'week'|'overdue'|'done', type:'all'|type}. Returns {groups:[{type,items:[{it,score}],total}],count}
 function run(idx,q,f,now){
@@ -142,10 +150,10 @@ if(hdr&&mbtn&&!document.getElementById('sbtn')){
 
 let idx=[],sig='',lastBuild=0;
 // cheap change check: lengths of the raw saved strings (no JSON parsing)
-const signature=()=>{let s='';try{['tasks','events','classes','workoutinfo'].forEach(k=>{const v=localStorage.getItem('planner.'+k+'.v1');s+=(v?v.length:0)+','})}catch(e){}return s};
+const signature=()=>{let s='';try{['tasks','events','classes','workoutinfo','birthdays'].forEach(k=>{const v=localStorage.getItem('planner.'+k+'.v1');s+=(v?v.length:0)+','})}catch(e){}return s};
 function refresh(force){
   const s=signature();if(!force&&s===sig)return;sig=s;
-  idx=buildIndex({tasks:Store.get('tasks',[]),events:Store.get('events',[]),classes:Store.get('classes',[]),workoutinfo:Store.get('workoutinfo',{})});
+  idx=buildIndex({tasks:Store.get('tasks',[]),events:Store.get('events',[]),classes:Store.get('classes',[]),workoutinfo:Store.get('workoutinfo',{}),birthdays:Store.get('birthdays',[])});
 }
 const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 function hl(el,text,words){
@@ -157,13 +165,13 @@ function hl(el,text,words){
 }
 function dayLabel(it,today){
   if(!it.day)return 'No date';
-  const d=pd(it.day);let s=d.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'+(d.getFullYear()!==new Date().getFullYear()?',year':'')});
+  const d=pd(it.day);let s=d.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric',...(d.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})});
   if(it.day===today)s='Today';else if(it.day===addD(today,1))s='Tomorrow';else if(it.day===addD(today,-1))s='Yesterday';
   if(it.time)s+=' · '+Planner.clock(it.time);
   return s;
 }
 const WHEN=[['all','All'],['today','Today'],['week','This week'],['overdue','Overdue'],['done','Done']];
-const TYP=[['all','Everything'],['task','Tasks'],['event','Events'],['class','Classes'],['workout','Workouts'],['imported','Imported']];
+const TYP=[['all','Everything'],['task','Tasks'],['event','Events'],['class','Classes'],['workout','Workouts'],['birthday','Birthdays'],['imported','Imported']];
 const state={q:'',when:'all',type:'all'};
 
 Planner.register({id:'search',label:'Search',render(el){
