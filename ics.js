@@ -41,6 +41,7 @@ function collect(){
     if(!e.date||!e.title)return;n++;
     const uid='ev-'+e.id+'@daily-planner',rep=e.repeat&&repeatOf(e.repeat,e.date,e.start||'');
     const one=(day,id,extra)=>{
+      if(e.location)extra=[...(extra||[]),'LOCATION:'+esc(e.location)];
       if(!e.start){out.push(...vevent(id,e.title,e.notes,day,null,null,extra));return}
       const s=parseT(day,e.start);let en=e.end?parseT(day,e.end):new Date(s.getTime()+3600e3);
       if(en<=s)en=new Date(s.getTime()+3600e3);
