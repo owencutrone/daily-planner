@@ -22,5 +22,5 @@ t('nothing today',()=>assert.equal(L.nextUp(items.filter(i=>i.day!==T),T,600),nu
 t('until wording',()=>{assert.equal(L.until(25),'In 25 min');assert.equal(L.until(130),'In 2 h 10 min');assert.equal(L.until(60),'In 1 h');assert.equal(L.until(-5),'Happening now');assert.equal(L.until(null),'Today')});
 t('empty states',()=>{assert.match(L.empty({todayK:T,over:2,done:0,hour:9}),/overdue/);assert.match(L.empty({todayK:T,over:0,done:3,hour:9}),/🎉|🙌/);
   assert.ok(L.empty({todayK:T,over:0,done:0,hour:21}).length>10);assert.ok(L.empty({todayK:T,over:0,done:0,hour:9}).length>10)});
-t('streak line',()=>{assert.equal(L.streakLine(0,0,0),'Start a streak today');assert.match(L.streakLine(1,1,1),/Day 1/);assert.equal(L.streakLine(4,4,9),'4-day streak · your best');assert.equal(L.streakLine(2,9,9),'2-day streak')});
+t('streak line',()=>{assert.match(L.streakLine(0,0,0),/each day/);assert.match(L.streakLine(1,1,1),/Day 1/);assert.equal(L.streakLine(4,4,9),'4 days in a row opening your planner · your best');assert.equal(L.streakLine(2,9,9),'2 days in a row opening your planner')});
 console.log(n+' passed');
