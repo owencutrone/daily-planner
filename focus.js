@@ -92,7 +92,10 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 addEventListener('load',()=>setTimeout(tick,500));
 setInterval(()=>{if(!onFinish)tick()},15000);
 P.extraPlan=P.extraPlan||[];P.extraPlan.push((s,now)=>plan(load(),now));
-window.Focus={load,tick};
+let preset=null;
+// Open Focus with something already picked, e.g. an exam from Classes: Focus.study('Bio Midterm',{kind:'exam',id}).
+function study(label,ref){preset={label,ref};location.hash='focus'}
+window.Focus={load,tick,study};
 
 const css=()=>{
   if(document.getElementById('fo-style'))return;
@@ -131,6 +134,7 @@ P.register({id:'focus',label:'Focus',render(el){
   const token={};el._fo=token;
   let s=load(),timer=0,pick=s.run&&s.run.ref?s.run.ref.kind+':'+s.run.ref.id:'',justDone=null;
   const opts=choices();
+  if(preset){if(!s.run){opts.unshift({kind:preset.ref.kind,id:preset.ref.id,title:preset.label,sub:'Exam'});pick=preset.ref.kind+':'+preset.ref.id}preset=null}
   el.innerHTML=`<div class="fo-card fo-main"></div><div class="fo-card fo-set"></div>
     <h2>Your focus</h2><div class="fo-card fo-sum"></div><h2>Recent sessions</h2><ul class="fo-hist"></ul>`;
   const q=x=>el.querySelector(x);

@@ -1,5 +1,5 @@
 // Classes feature. Own data: Store.get('classes', []). Edit only this file.
-// class = {id,name,color,days:[0-6],start,end,assignments:[{id,title,due:'YYYY-MM-DD',done,grade,pri?}]}
+// class = {id,name,color,days:[0-6],start,end,assignments:[{id,title,due:'YYYY-MM-DD',done,grade,pri?}],exams?:[see exams.js]}
 // Tasks can point at a class with task.classId; they show up under Upcoming here (see school.js).
 (function(){
 const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -61,6 +61,12 @@ function prePlan(s,now,todayK){
   }));
 }
 Planner.extraPlan=Planner.extraPlan||[];Planner.extraPlan.push(prePlan);
+if(window.Exams)Planner.extraPlan.push((s,now,todayK)=>Exams.plan(Store.get('classes',[]),now,todayK));
+// Study buttons (Today strip and Classes) open Focus with the exam picked.
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-study]');if(!b)return;
+  const [cid,eid]=b.dataset.study.split(':'),c=Store.get('classes',[]).find(k=>String(k.id)===cid),x=c&&(c.exams||[]).find(k=>String(k.id)===eid);
+  if(x&&window.Focus&&Focus.study)Focus.study(c.name+' '+x.title,{kind:'exam',id:x.id})});
+function examRows(list){return list.map(({c,e})=>`<div class="ex-row" style="--cc:${c.color}"><div class="ex-t"><b>${escH(c.name)} ${escH(e.title)}</b><span class="d">${fmtDate(e.date)}${e.time?' '+fmtTime(e.time):''}</span></div><span class="ex-cd">${Exams.countdown(e.date,today())}</span><button type="button" class="ex-study" data-study="${c.id}:${e.id}">Study</button></div>`).join('')}
 let tickTimer=0;
 function tick(){
   const e=document.querySelectorAll('.cl-next');
@@ -72,8 +78,8 @@ window.Classes={
   strip(){
     cssOnce();const now=Date.now(),h=countdownHtml(now);
     if(!tickTimer)tickTimer=setInterval(tick,30000);
-    const today=meetings(now,1);
-    return `<div class="cl-next cl-banner"${h?'':' hidden'}>${h}</div>`+(today.length?`<div class="cl-strip">${today.map(m=>
+    const today=meetings(now,1),ex=window.Exams?Exams.upcoming(Store.get('classes',[]),Planner.dayKey(new Date(now)),14):[];
+    return (ex.length?`<div class="ex-box"><div class="cl-lbl">Exams</div>${examRows(ex.slice(0,3))}</div>`:'')+`<div class="cl-next cl-banner"${h?'':' hidden'}>${h}</div>`+(today.length?`<div class="cl-strip">${today.map(m=>
       `<span class="cl-chip" style="border-color:${m.c.color}${m.s<=now&&now<m.e?';background:'+m.c.color+'33':''}">${escH(m.c.name)} <i>${fmtTime(m.c.start)}</i></span>`).join('')}</div>`:'');
   },
   next:nextClass,meetings
@@ -152,6 +158,9 @@ function cssOnce(){
 #view .cl-swf .sc-sw{display:grid;grid-template-columns:repeat(5,44px);justify-content:space-between;max-width:330px;margin:2px 0 4px}
 .cl-ef{margin:0 0 6px}.cl-ef .cl-btns{display:flex;gap:10px;flex:1 1 100%}#view .cl-ef .cl-btns button{flex:1;min-height:50px}#view .cl-ef .cl-btns .cl-cancel{background:var(--card2);color:var(--text)}
 #view .chead .cl-edit{background:none;border:0;color:var(--ac);margin-left:auto;font-size:15px;font-weight:800;min-height:44px;padding:0 6px}
+.ex-box{background:var(--card);border-radius:12px;padding:10px 14px;margin-bottom:10px}.ex-row{display:flex;align-items:center;gap:10px;padding:8px 0 8px 10px;border-left:4px solid var(--cc)}.ex-row+.ex-row{border-top:1px solid var(--line)}
+.ex-t{flex:1;min-width:0}.ex-t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ex-cd{font-weight:800;color:var(--ac);white-space:nowrap;font-size:14px}
+#view .ex-study{min-height:40px;padding:0 14px;font-size:14px;flex:none}.ex-x{flex:none}.ex-h{margin:12px 0 2px}.cl-xf select{width:auto}
 .cl-prog{display:flex;align-items:center;gap:10px;margin-bottom:10px}.cl-bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.cl-bar div{height:100%;border-radius:4px}`;
   document.head.append(e);
 }
@@ -311,7 +320,18 @@ Planner.register({
           pr.innerHTML=`<div class="cl-bar"><div style="width:${Math.round(dn/tot*100)}%;background:${c.color}"></div></div><span class="d">${dn} of ${tot} done</span>`;card.append(pr)}
         if(openT)card.append(el_('div','d',openT+(openT===1?' open task':' open tasks')+' linked to this class'));
 
-        const ul=el_('ul'),af=el_('form','cl-af');card.append(ul,af);
+        const exs=(c.exams||[]).filter(e=>e.date>=todayK).sort((a,b)=>a.date<b.date?-1:1);
+        const exb=el_('div','ex-list');card.append(exb);
+        if(exs.length){exb.append(el_('div','cl-lbl ex-h','Exams'));exs.forEach(e=>{
+          const w=el_('div');w.innerHTML=examRows([{c,e}]);const r=w.firstChild;
+          const x=el_('button','x ex-x','✕');x.setAttribute('aria-label','Delete '+e.title);
+          x.onclick=()=>{c.exams=c.exams.filter(k=>k!==e);save();draw();window.Reminders&&Reminders.check();window.Push&&Push.sync()};
+          r.append(x);exb.append(r)})}
+        const xf=el_('form','cl-af cl-xf');
+        xf.innerHTML='<input class="grow" name="t" placeholder="Add exam or test" required><input type="date" name="d" required><input type="time" name="h" title="Time (optional)"><select name="s" aria-label="Start studying">'+[1,2,3,5,7,10,14].map(n=>`<option value="${n}"${n===3?' selected':''}>Study ${n} day${n>1?'s':''} before</option>`).join('')+'</select><button>Add exam</button>';
+        xf.onsubmit=e=>{e.preventDefault();(c.exams=c.exams||[]).push({id:Date.now(),title:xf.t.value.trim(),date:xf.d.value,...(xf.h.value?{time:xf.h.value}:{}),study:+xf.s.value});
+          save();draw();window.Reminders&&Reminders.check();window.Push&&Push.sync()};
+        const ul=el_('ul'),af=el_('form','cl-af');card.append(ul,af,xf);
         lz.add(()=>list.append(card));
         const todayK2=today();
         c.assignments.slice().sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1).forEach(a=>lz.add(()=>{
