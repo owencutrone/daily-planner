@@ -269,6 +269,9 @@ function parseBlob(text,today,existing){
   return rows;
 }
 
+// Shared with quickadd.js (same date/time reading for the one-line Quick Add)
+Planner.text={normalize,findDates,findTimes,clean,fixTitle,withYear};
+
 // ---- Optional AI hook: OFF by default and intentionally not built. ----
 // To add a smarter parser later, set Planner.importAI={enabled:true,parse:async text=>rows}
 // where rows have the same shape parseBlob returns. Nothing below calls the network.
