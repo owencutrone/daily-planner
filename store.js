@@ -237,6 +237,7 @@ window.Planner={
   clock(t){if(!t)return '';let s=this._ck.get(t);if(s===undefined){const [h,m]=t.split(':').map(Number);s=this.df({hour:'numeric',minute:'2-digit'}).format(new Date(2000,0,1,h,m));this._ck.set(t,s)}return s},
   // Every open (not done) task, event and assignment in one shape:
   // {kind:'task'|'event'|'assignment', id, title, sub, day:'YYYY-MM-DD', time:'HH:MM'|null, color?, pri?}
+  // end (events only, optional): 'HH:MM' end time.
   // color is the class color for assignments and class-linked tasks; pri is 'high'|'low' when set.
   // time is null for all-day events, date-only assignments and tasks saved without a time (23:59).
   // rem (tasks/events only, optional): per-item reminder. 'off' = no reminder, a number = minutes before
@@ -245,7 +246,7 @@ window.Planner={
     const out=[];
     const cls=Store.get('classes',[]),cf=id=>id==null?null:cls.find(c=>String(c.id)===String(id));
     Store.get('tasks',[]).forEach(t=>{if(!t.done&&t.due){const c=cf(t.classId);out.push({kind:'task',id:t.id,title:t.title,sub:c?c.name:'',day:t.due.slice(0,10),time:(t.due.slice(11,16)||'23:59')==='23:59'?null:t.due.slice(11,16),...(c?{color:c.color}:{}),...(t.pri?{pri:t.pri}:{}),...(t.rem!=null?{rem:t.rem}:{})})}});
-    Store.get('events',[]).forEach(e=>{if(e.date)out.push({kind:'event',id:e.id,title:e.title,sub:e.location||e.notes||'',day:e.date,time:e.start||null,...(e.rem!=null?{rem:e.rem}:{})})});
+    Store.get('events',[]).forEach(e=>{if(e.date)out.push({kind:'event',id:e.id,title:e.title,sub:e.location||e.notes||'',day:e.date,time:e.start||null,...(e.end?{end:e.end}:{}),...(e.rem!=null?{rem:e.rem}:{})})});
     cls.forEach(c=>(c.assignments||[]).forEach(a=>{if(!a.done&&a.due)out.push({kind:'assignment',id:a.id,title:a.title,sub:c.name,day:a.due,time:null,color:c.color,...(a.pri?{pri:a.pri}:{})})}));
     return out;
   },
