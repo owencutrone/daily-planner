@@ -134,4 +134,15 @@ t('time zone comes from the phone, Winnipeg when the phone does not say',()=>{
     assert.equal(w.Reminders.tz(),'America/Winnipeg');
   }finally{I.DateTimeFormat=RI}
 });
+t('evening: names what is left, silent when all done, gym check-in still asks',()=>{
+  const now=at(2026,12,19,12),R=w=>w.Reminders.evening(w.Reminders.load(),'2026-12-19');
+  let w=boot({tasks:[{id:1,title:'Essay',due:'2026-12-19'},{id:2,title:'Gym',due:'2026-12-19'},{id:3,title:'Old',due:'2026-12-19',done:true}]},now);
+  let m=R(w);assert.equal(m.title,'2 things left');assert.equal(m.body,'Essay and Gym');
+  w=boot({tasks:[{id:1,title:'Essay',due:'2026-12-19',done:true}],events:[ev(1,'2026-12-19','10:00')]},now);
+  assert.equal(R(w),null);
+  w.Workout={state:()=>({answered:false})};m=R(w);assert.equal(m.title,'Workout check-in');assert.ok(/work out/.test(m.body));
+  w.Workout={state:()=>({answered:true})};assert.equal(R(w),null);
+  w=boot({tasks:[{id:1,title:'Essay',due:'2026-12-19'}]},now);w.Workout={state:()=>({answered:false})};
+  m=R(w);assert.equal(m.title,'1 thing left');assert.ok(m.body.startsWith('Essay\n💪'));
+});
 console.log(n+' passed');
