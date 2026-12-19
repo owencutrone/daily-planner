@@ -148,6 +148,10 @@ function cssOnce(){
 .tt-info{margin-top:8px;min-height:18px}
 .cl-bulk summary{font-weight:800;font-size:17px;cursor:pointer}.cl-pr{padding:5px 0;font-size:14px}.cl-bulk textarea{margin-top:6px}
 .cl-r{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}.cl-r select{width:auto}.cl-r input[type=checkbox]{width:22px;height:22px}
+.cl-swf{flex:1 1 100%;display:flex;flex-direction:column;gap:6px}.cl-lbl{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+#view .cl-swf .sc-sw{display:grid;grid-template-columns:repeat(5,44px);justify-content:space-between;max-width:330px;margin:2px 0 4px}
+.cl-ef{margin:0 0 6px}.cl-ef .cl-btns{display:flex;gap:10px;flex:1 1 100%}#view .cl-ef .cl-btns button{flex:1;min-height:50px}#view .cl-ef .cl-btns .cl-cancel{background:var(--card2);color:var(--text)}
+#view .chead .cl-edit{background:none;border:0;color:var(--ac);margin-left:auto;font-size:15px;font-weight:800;min-height:44px;padding:0 6px}
 .cl-prog{display:flex;align-items:center;gap:10px;margin-bottom:10px}.cl-bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.cl-bar div{height:100%;border-radius:4px}`;
   document.head.append(e);
 }
@@ -166,7 +170,7 @@ Planner.register({
     cssOnce();
     el.innerHTML=`<div class="cl-top"></div><div class="cl-tt"></div>
       <form class="cf"><input class="grow" name="n" placeholder="Add a class (e.g. Biology)" required>
-      <input type="hidden" name="c"><div class="grow cl-sw"></div>
+      <input type="hidden" name="c"><div class="grow cl-swf"><span class="cl-lbl">Color</span><div class="cl-sw"></div></div>
       <input type="time" name="s" title="Start"><input type="time" name="e" title="End">
       <div class="grow cdays">${DAYS.map((d,i)=>`<label><input type="checkbox" value="${i}"> ${d}</label>`).join(' ')}</div>
       <button>Add class</button></form>
@@ -180,7 +184,7 @@ Planner.register({
         <p class="d">Quiet hours and the daily limit from Reminders still apply. With the Push setup on, these also arrive when the app is closed.</p></div>
       <h2>Coming up</h2><div class="cl-chips"></div><div class="up"></div>
       <h2>Your classes</h2><div class="list"></div>`;
-    const form=el.querySelector('.cf'),S=window.School;
+    const form=el.querySelector('.cf'),S=window.School;let editing=null;
     const pickColor=c=>{form.c.value=c;const w=el.querySelector('.cl-sw');w.innerHTML='';w.append(S.swatches(c,pickColor))};
     pickColor(S.nextColor(classes));
     form.onsubmit=e=>{e.preventDefault();
@@ -231,6 +235,23 @@ Planner.register({
         info.textContent=c.name+' · '+c.days.map(d=>DAYS[d]).join(' ')+' '+fmtTime(c.start)+(c.end?'–'+fmtTime(c.end):'')});
     }
 
+    // Edit a class in place: name, color, times, days. Assignments and linked tasks stay put.
+    function editForm(c){
+      const f=el_('form','cf cl-ef');let col=c.color;
+      f.innerHTML=`<input class="grow" name="n" required aria-label="Class name"><div class="grow cl-swf"><span class="cl-lbl">Color</span><div class="cl-sw"></div></div>
+        <input type="time" name="s" title="Start"><input type="time" name="e" title="End">
+        <div class="grow cdays">${DAYS.map((d,i)=>`<label><input type="checkbox" value="${i}"${c.days.includes(i)?' checked':''}> ${d}</label>`).join(' ')}</div>
+        <div class="cl-btns"><button type="button" class="cl-cancel">Cancel</button><button>Save</button></div>`;
+      f.n.value=c.name;f.s.value=c.start||'';f.e.value=c.end||'';
+      const pick=v=>{col=v;const w=f.querySelector('.cl-sw');w.innerHTML='';w.append(S.swatches(v,pick))};pick(col);
+      f.querySelector('.cl-cancel').onclick=()=>{editing=null;draw()};
+      f.onsubmit=e=>{e.preventDefault();
+        Object.assign(c,{name:f.n.value.trim()||c.name,color:col,start:f.s.value,end:f.e.value,
+          days:[...f.querySelectorAll('.cdays input:checked')].map(i=>+i.value)});
+        editing=null;save();draw();window.Reminders&&Reminders.check();window.Push&&Push.sync()};
+      return f;
+    }
+
     function draw(){
       drawTop();
       // Coming up: open assignments plus tasks linked to a class, grouped by how soon they are due.
@@ -278,7 +299,10 @@ Planner.register({
         let sw=null;
         dot.onclick=()=>{if(sw){sw.remove();sw=null;return}
           sw=S.swatches(c.color,col=>{c.color=col;save();draw()});head.after(sw)};
-        head.append(dot,info,del);card.append(head);
+        const ed=el_('button','x cl-edit','Edit');ed.type='button';ed.setAttribute('aria-label','Edit '+c.name);
+        ed.onclick=()=>{editing=c.id;draw();const f=el.querySelector('.cl-ef');f&&f.scrollIntoView({block:'center'});f&&f.n.focus({preventScroll:true})};
+        head.append(dot,info,ed,del);card.append(head);
+        if(editing===c.id)card.append(editForm(c));
         const tot=c.assignments.length,dn=c.assignments.filter(a=>a.done).length;
         const openT=tasks.filter(t=>!t.done&&String(t.classId)===String(c.id)).length;
         if(tot){const pr=el_('div','cl-prog');
@@ -293,16 +317,17 @@ Planner.register({
           cb.onchange=()=>{a.done=cb.checked;save();draw();if(a.done)S.doneToast(a.title,()=>{a.done=false;save();draw()})};
           const box=el_('div','t',a.title);if(!a.done)box.insertAdjacentHTML('beforeend',S.badge(a));
           box.append(el_('div','d',(a.due?fmtDate(a.due):'No due date')+(a.grade?' · Grade: '+a.grade:'')));
-          const g=el_('button','x','Grade');g.style.color='var(--ac)';
+          const g=el_('button','x','Grade');g.style.color='var(--ac)';g.setAttribute('aria-label','Grade for '+a.title);
           g.onclick=()=>{const v=prompt('Grade for '+a.title+' (blank to clear)',a.grade||'');
             if(v!==null){a.grade=v.trim();save();draw()}};
           const x=el_('button','x','✕');
+          x.setAttribute('aria-label','Delete '+a.title);
           x.onclick=()=>{c.assignments=c.assignments.filter(k=>k!==a);save();draw()};
           li.append(cb,box,g,x);ul.append(li);
         });
         card.append(ul);
 
-        const af=el_('form');
+        const af=el_('form','cl-af');
         af.innerHTML='<input class="grow" placeholder="Add assignment" required><input type="date"><input placeholder="Grade (optional)" size="8">'+S.priSelect('pri','')+'<button>Add</button>';
         af.onsubmit=e=>{e.preventDefault();const [t,d,g]=af.querySelectorAll('input'),pr=af.querySelector('[name=pri]').value;
           c.assignments.push({id:Date.now(),title:t.value.trim(),due:d.value||null,done:false,grade:g.value.trim(),...(pr?{pri:pr}:{})});

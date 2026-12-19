@@ -84,7 +84,7 @@ function boot(data,nowMs){
     document:{addEventListener(){},getElementById(){return null},createElement:()=>({...el}),head:{append(){}},body:{append(){},classList:{toggle(){}}},hidden:false,querySelector(){return null}},location:{hash:''}};
   w.window=w;w.Notification={permission:'granted'};w.module={exports:{}};
   vm.createContext(w);
-  ['store.js','recurrence.js','import.js'].forEach(f=>vm.runInContext(load(f),w));w.parseBlob=w.module.exports.parseBlob;w.module=undefined;
+  ['store.js','recurrence.js','import.js'].forEach(f=>vm.runInContext(load(f),w));w.parseBlob=w.module.exports.parseBlob;w.toItems=w.module.exports.toItems;w.module=undefined;
   ['birthdays.js','reminders.js','push.js'].forEach(f=>vm.runInContext(load(f),w));
   const doc=w.document;delete w.document;vm.runInContext(load('quickadd.js'),w);w.document=doc;   // Quick Add logic only, no sheet UI
   w._m=m;return w;
@@ -113,10 +113,12 @@ t('Quick Add: "sam bday march 29" saves a birthday; Event still makes a yearly e
 t('Import: birthday lines become birthday rows, other lines stay events; saved ones are flagged',()=>{
   const now=at(2026,12,19,10),w=boot({birthdays:[{id:1,name:'Mom',m:3,d:29}]},now);
   const rows=w.parseBlob("sam bday feb 29\ndentist jan 5\nmom's birthday 3/29\nsam's birthday party march 28",new Date(now),[]);
-  assert.equal(rows[0].kind,'birthday');assert.equal(rows[0].title,'Sam');assert.equal(rows[0].date,'2027-02-28');assert.equal(rows[0].bd.d,29);
-  assert(!rows[1].kind);assert.equal(rows[1].date,'2027-01-05');
-  assert.equal(rows[2].status,'bdup');assert(!rows[2].include);
-  assert(!rows[3].kind,'party stays an event');
+  assert.equal(rows[0].cat,'birthday');assert.equal(rows[0].title,'Sam');assert.equal(rows[0].date,'2027-02-28');assert.equal(rows[0].bd.d,29);
+  assert.notEqual(rows[1].cat,'birthday');assert.equal(rows[1].date,'2027-01-05');
+  assert.equal(rows[2].status,'dup');assert(!rows[2].include);
+  assert.notEqual(rows[3].cat,'birthday','party stays an event');
+  const it=w.toItems(rows,1);assert.deepEqual(JSON.parse(JSON.stringify(it.birthdays)),[{name:'Sam',m:2,d:29}]);assert.equal(it.events.length,2);
+  rows[0].date='2027-03-01';assert.deepEqual(JSON.parse(JSON.stringify(w.toItems(rows,1).birthdays)),[{name:'Sam',m:3,d:1}]);
 });
 t('Search finds birthdays by name, "bday" and by date in any year',()=>{
   const now=new Date(2026,11,19,12),idx=S.buildIndex({birthdays:[sam,leapy],now});

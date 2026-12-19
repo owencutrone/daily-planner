@@ -26,7 +26,7 @@ function build(){
       // u = give up after this time (never a stale "starts in an hour" two hours late); e = digest/evening, exempt from the daily cap.
       return m?{k:c.tag,t:c.at,u:c.until||c.at+(R.GRACE||10800000),e:c.kind==='digest'||c.kind==='eve'||c.kind==='bday'?1:0,title:m.title,body:m.body}:null;
     }).filter(Boolean).slice(0,140),
-    settings:{tz:Intl.DateTimeFormat().resolvedOptions().timeZone,quietOn:!!rs.quietOn,quietStart:hm(rs.quietStart),quietEnd:hm(rs.quietEnd),cap:4}
+    settings:{tz:R.tz?R.tz():'America/Winnipeg',quietOn:!!rs.quietOn,quietStart:hm(rs.quietStart),quietEnd:hm(rs.quietEnd),cap:4}
   };
 }
 let last='',timer=0,settled=false,t0=Date.now();

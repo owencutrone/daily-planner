@@ -5,7 +5,7 @@ const menu=document.getElementById('menu'),view=document.getElementById('view'),
 // icon + glow colour for each tab (unknown tabs get a generic one)
 const ICONS={today:['☀️','#ffb020'],calendar:['📅','#ff4d6d'],tasks:['✅','#2ee66b'],events:['🎉','#b061ff'],
   workouts:['💪','#ff7a1a'],classes:['🎓','#3da5ff'],reminders:['🔔','#ffd400'],league:['🏆','#00e0c6'],
-  review:['📝','#7c5cff'],import:['📥','#00e5ff'],looks:['🎨','#ff4fd8'],backup:['☁️','#4da3ff'],birthdays:['🎂','#ff6fb5']};
+  review:['📝','#7c5cff'],focus:['⏱️','#3dffa8'],import:['📥','#00e5ff'],looks:['🎨','#ff4fd8'],backup:['☁️','#4da3ff'],help:['❓','#c6ff3d'],birthdays:['🎂','#ff6fb5']};
 function setMenu(open){
   if(open)menu.style.top=document.querySelector('header').getBoundingClientRect().bottom+'px';
   menu.hidden=scrim.hidden=!open;btn.classList.toggle('open',open);btn.setAttribute('aria-expanded',open);
@@ -15,7 +15,7 @@ function show(id){
   const f=Planner.features.find(f=>f.id===id)||Planner.features[0];
   [...menu.children].forEach(b=>b.classList.toggle('on',b.dataset.id===f.id));
   ttl.textContent=f.label;
-  view.innerHTML='';f.render(view);window.Backup&&Backup.nudge(view);location.hash=f.id;scrollTo(0,0);
+  view.innerHTML='';f.render(view);window.Backup&&Backup.nudge(view);window.Welcome&&Welcome.banner(view);location.hash=f.id;scrollTo(0,0);
 }
 Planner.features.forEach(f=>{
   const [ic,c]=ICONS[f.id]||['✨','#9aa0ff'];
