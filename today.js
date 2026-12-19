@@ -71,7 +71,8 @@ P.register({
   dueItems(){return []},
   render(el){
     const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-    const order=(a,b)=>((a.time||'99')+a.title)<((b.time||'99')+b.title)?-1:1;
+    const rank=i=>i.pri==='high'?0:i.pri==='low'?2:1;
+    const order=(a,b)=>rank(a)-rank(b)||(((a.time||'99')+a.title)<((b.time||'99')+b.title)?-1:1);
     const setup=()=>Store.get('setup',{});
     const putSetup=o=>Store.set('setup',{...setup(),...o});
     const refresh=()=>{window.Reminders&&Reminders.check()};
@@ -129,8 +130,9 @@ P.register({
       const when=over?'Overdue since '+P.parseDay(i.day).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})
         :(i.day>todayK?P.parseDay(i.day).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})+(i.time?' · '+P.clock(i.time):''):i.time?P.clock(i.time):i.kind==='event'?'All day':'Due today');
       const k=i.kind+i.id+'@'+i.day,doable=i.kind!=='event';
-      return `<li class="${over?'over':''}${doable?' td-tap':''}"${doable?` data-done="${k}"`:''}>${doable?`<span class="td-ck" role="checkbox" aria-checked="false" aria-label="Mark ${esc(i.title)} done"></span>`:'<span class="td-ev">📅</span>'}
-        <div class="t">${i.rep?'🔁 ':''}${esc(i.title)}<div class="d">${esc(when)}${i.sub?' · '+esc(i.sub):''}</div></div>
+      const cc=i.color&&/^#[0-9a-f]{3,8}$/i.test(i.color)?i.color:'';
+      return `<li class="${over?'over':''}${doable?' td-tap':''}${cc?' sc-cl':''}"${cc?` style="--cc:${cc}"`:''}${doable?` data-done="${k}"`:''}>${doable?`<span class="td-ck" role="checkbox" aria-checked="false" aria-label="Mark ${esc(i.title)} done"></span>`:'<span class="td-ev">📅</span>'}
+        <div class="t">${i.rep?'🔁 ':''}${esc(i.title)}${window.School?School.badge(i):''}<div class="d">${esc(when)}${i.sub?' · '+esc(i.sub):''}</div></div>
         ${over?`<button class="td-mv" data-move="${k}">Move to today</button>`:''}</li>`;
     }
     // One tap: tick, fade out, log it, offer Undo for a few seconds.
