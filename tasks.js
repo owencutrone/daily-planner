@@ -1,4 +1,5 @@
-// Tasks. Own data: Store.get('tasks', []). Each: {id,title,due:'YYYY-MM-DDTHH:MM'|null,done,repeat?,doneDays?}
+// Tasks. Own data: Store.get('tasks', []). Each: {id,title,due:'YYYY-MM-DDTHH:MM'|null,done,repeat?,doneDays?,classId?,pri?}
+// classId links a task to a class (color + filter); pri is 'high'|'low' (see school.js).
 // A repeating task has `repeat` (see recurrence.js); `due` is its first occurrence and each finished
 // day is recorded in `doneDays`, so ticking one day never touches the others.
 (()=>{
@@ -25,16 +26,21 @@ Planner.register({
   },
   render(el){
     let tasks=Store.get('tasks',[]),editing=null;
+    const S=window.School,classes=Store.get('classes',[]);
     const save=()=>Store.set('tasks',tasks);
-    el.innerHTML=`<form class="tk-f"><input class="grow" placeholder="Add a task" required><input type="datetime-local"><div class="grow tk-rp"></div><button>Add</button><button type="button" class="tk-c" hidden>Cancel</button></form>
-      <h2>To do</h2><ul class="todo"></ul><h2>Done</h2><ul class="done"></ul>`;
+    el.innerHTML=`<form class="tk-f"><input class="grow" placeholder="Add a task" required><input type="datetime-local">
+      ${classes.length?`<select name="cls" aria-label="Class"><option value="">No class</option>${classes.map(c=>`<option value="${c.id}">${String(c.name).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))}</option>`).join('')}</select>`:''}
+      ${S.priSelect('pri','')}<div class="grow tk-rp"></div><button>Add</button><button type="button" class="tk-c" hidden>Cancel</button></form>
+      <h2>To do</h2><div class="tk-chips"></div><div class="tk-groups"></div><h2>Done</h2><ul class="done"></ul>`;
     const form=el.querySelector('.tk-f'),[title,due]=form.querySelectorAll('input'),cancel=el.querySelector('.tk-c');
+    const clsSel=form.querySelector('[name=cls]'),priSel=form.querySelector('[name=pri]');
     const rp=R().picker(el.querySelector('.tk-rp'),()=>due.value.slice(0,10));
     due.addEventListener('change',()=>rp.refresh());
     const reset=()=>{editing=null;form.reset();rp.set(null);form.querySelector('button').textContent='Add';cancel.hidden=true};
     const edit=(t,day)=>{editing={t,day};title.value=t.title;
       due.value=day?day+(t.due?t.due.slice(10):'T23:59'):'';
       const r=R().norm(t.repeat);if(r)delete r.skip;rp.set(r);
+      if(clsSel)clsSel.value=S.classFor(classes,t.classId)?String(t.classId):'';priSel.value=t.pri||'';
       form.querySelector('button').textContent='Save';cancel.hidden=false;title.focus()};
     cancel.onclick=reset;
     const rowFor=(t,day,done)=>{
@@ -42,12 +48,18 @@ Planner.register({
       const when=day?day+(t.due?t.due.slice(10):''):null;
       li.className=(done?'done ':'')+(!done&&when&&day<today||(!done&&when&&!t.repeat&&new Date(when)<new Date())?'over':'');
       const cb=document.createElement('input');cb.type='checkbox';cb.checked=done;cb.setAttribute('aria-label','Done');
-      cb.onchange=()=>{
-        if(t.repeat){const s=new Set(t.doneDays||[]);cb.checked?s.add(day):s.delete(day);t.doneDays=[...s].sort()}
-        else t.done=cb.checked;
-        save();draw()};
+      const setDone=v=>{
+        if(t.repeat){const s=new Set(t.doneDays||[]);v?s.add(day):s.delete(day);t.doneDays=[...s].sort()}
+        else t.done=v;
+        save();draw();window.Reminders&&Reminders.check()};
+      cb.onchange=()=>{setDone(cb.checked);if(cb.checked)S.doneToast(t.title,()=>setDone(false))};
+      const c=S.classFor(classes,t.classId);
+      if(c){li.classList.add('sc-cl');li.style.setProperty('--cc',c.color)}
       const box=document.createElement('div');box.className='t';box.textContent=(t.repeat?'🔁 ':'')+t.title;
-      const d=document.createElement('div');d.className='d';d.textContent=Planner.fmt(when)+(t.repeat?(when?' · ':'')+R().label(t.repeat,dayOf(t)):'');box.append(d);
+      if(!done)box.insertAdjacentHTML('beforeend',S.badge(t));
+      const d=document.createElement('div');d.className='d';
+      if(c){const cn=document.createElement('span');cn.className='sc-cn';cn.textContent=c.name;d.append(cn,when||t.repeat?' · ':'')}
+      d.append(Planner.fmt(when)+(t.repeat?(when?' · ':'')+R().label(t.repeat,dayOf(t)):''));box.append(d);
       box.onclick=()=>edit(t,day);
       const x=document.createElement('button');x.className='x';x.textContent='✕';x.setAttribute('aria-label','Delete');
       x.onclick=async()=>{
@@ -59,7 +71,8 @@ Planner.register({
     };
     const draw=()=>{
       const today=Planner.dayKey(new Date()),todo=[],done=[];
-      tasks.forEach(t=>{
+      const filter=S.chips(el.querySelector('.tk-chips'),classes,'tasks',()=>draw(),{none:true});
+      tasks.filter(t=>S.matches(S.classFor(classes,t.classId)?t.classId:null,filter)).forEach(t=>{
         if(t.repeat&&t.due){
           const c=current(t,today);if(c)todo.push([t,c,false]);
           (t.doneDays||[]).filter(d=>d>=Planner.addDays(today,-7)).forEach(d=>done.push([t,d,true]));
@@ -67,23 +80,30 @@ Planner.register({
         else todo.push([t,t.due?dayOf(t):null,false]);
       });
       const ord=(a,b)=>{const x=a[1]?a[1]+(a[0].due||'').slice(10):'9',y=b[1]?b[1]+(b[0].due||'').slice(10):'9';return x<y?-1:x>y?1:0};
-      for(const [cls,list] of [['todo',todo],['done',done]]){
-        const ul=el.querySelector('.'+cls);ul.innerHTML='';
-        list.sort(ord).forEach(([t,day,d])=>ul.append(rowFor(t,day,d)));
-      }
+      const gs=el.querySelector('.tk-groups');gs.innerHTML='';
+      const groups=S.group(todo.map(([t,day])=>({day,time:t.due?t.due.slice(11,16):null,title:t.title,item:t})),today);
+      if(!groups.length){const p=document.createElement('p');p.className='sc-none';p.textContent=filter==='all'?'Nothing to do. Add a task above, or enjoy the quiet.':'Nothing to do for this class.';gs.append(p)}
+      groups.forEach(g=>{
+        const h=document.createElement('h3');h.className='sc-gh'+(g.id==='over'?' over':'');h.innerHTML=g.label+' <span>'+g.rows.length+'</span>';
+        const ul=document.createElement('ul');ul.className='todo';
+        g.rows.forEach(r=>ul.append(rowFor(r.item,r.day,false)));gs.append(h,ul);
+      });
+      const ul=el.querySelector('.done');ul.innerHTML='';
+      done.sort(ord).reverse().forEach(([t,day,d])=>ul.append(rowFor(t,day,d)));
     };
     form.onsubmit=async e=>{e.preventDefault();
       const rule=rp.get();let dv=due.value||null;
       if(rule&&!dv)dv=Planner.dayKey(new Date())+'T23:59';
       const v={title:title.value.trim(),due:dv};
-      if(!editing)tasks.push({id:R().newId(),...v,done:false,...(rule?{repeat:rule}:{})});
-      else if(!editing.t.repeat){Object.assign(editing.t,v);if(rule)editing.t.repeat=rule;else delete editing.t.repeat}
+      const extra=t=>{const cv=clsSel&&clsSel.value;if(cv)t.classId=+cv||cv;else delete t.classId;if(priSel.value)t.pri=priSel.value;else delete t.pri;return t};
+      if(!editing)tasks.push(extra({id:R().newId(),...v,done:false,...(rule?{repeat:rule}:{})}));
+      else if(!editing.t.repeat){Object.assign(editing.t,v);extra(editing.t);if(rule)editing.t.repeat=rule;else delete editing.t.repeat}
       else{
         const scope=await R().choose('Change “'+editing.t.title+'”');if(!scope)return;
         const time=dv.slice(10);
         R().apply({list:tasks,item:editing.t,occDay:editing.day,newDay:dv.slice(0,10),scope,rule,startOf:dayOf,
-          setStart:(t,d)=>{t.due=d+t.due.slice(10)},patch:t=>{t.title=v.title;t.due=dayOf(t)+time},
-          fresh:()=>({id:R().newId(),title:v.title,due:dv,done:false})});
+          setStart:(t,d)=>{t.due=d+t.due.slice(10)},patch:t=>{t.title=v.title;t.due=dayOf(t)+time;extra(t)},
+          fresh:()=>extra({id:R().newId(),title:v.title,due:dv,done:false})});
       }
       save();reset();draw()};
     draw();
