@@ -1,6 +1,7 @@
 // Today: the home screen, built to be opened every day.
 // Top to bottom: greeting, today's progress, "Up next" with one-tap Done,
-// workout check-in, priorities/setup/classes, quick add, Overdue (with Move all), Today, Next 3 days.
+// workout check-in, priorities/setup/classes, quick add, Overdue (with Move all), Today as a timeline
+// (classes, events, timed tasks in time order with tappable free gaps, then Anytime), Next 3 days.
 // Data it adds: Store 'donelog'  = {'YYYY-MM-DD':count} things checked off from Today (progress bar).
 (function(root){
 const pad=n=>String(n).padStart(2,'0');
@@ -27,6 +28,18 @@ const L={
     if(open.length)return {item:open[0],inMin:null};
     return null;
   },
+  // Today in time order with free gaps. entries: [{s,e,...}] in minutes. Free time only counts from now on,
+  // and only gaps of at least minGap minutes show. Returns [{gap:[from,to]} | entry].
+  timeline(entries,nowMin,minGap=30){
+    const out=[];let cur=nowMin;
+    [...entries].sort((a,b)=>a.s-b.s).forEach(x=>{
+      if(x.s-cur>=minGap)out.push({gap:[cur,x.s]});
+      out.push(x);cur=Math.max(cur,x.e);
+    });
+    return out;
+  },
+  hm(m){const h=Math.floor(m/60)%24;return ((h+11)%12+1)+':'+pad(m%60)},
+  free(g){return 'Free '+L.hm(g[0])+'\u2013'+L.hm(g[1])},
   until(m){
     if(m==null)return 'Today';
     if(m<=0)return m>-30?'Happening now':'Now';
@@ -58,7 +71,7 @@ P.register({
     const putSetup=o=>Store.set('setup',{...setup(),...o});
     const refresh=()=>{window.Reminders&&Reminders.check()};
     css();
-    let undo=null,undoT=0,timer=0,shownDay='';
+    let undo=null,undoT=0,timer=0,shownDay='',addAt='';
     // A long overdue list would push Today off the screen and slow the home screen down: show the oldest
     // few and a button for the rest ("Move all to today" still moves every one).
     const OVER_MAX=20;let showOver=false;
@@ -73,6 +86,11 @@ P.register({
       const st=setup();
       const up=L.nextUp(all,todayK,nowMin);
       const total=doneN+leftN,pct=total?Math.round(doneN/total*100):0;
+      // Timeline: classes, events and timed tasks in time order with free gaps; untimed things go under "Anytime".
+      const ent=today.filter(i=>i.time).map(i=>{const s=mins(i.time);return {s,e:i.end&&mins(i.end)>s?mins(i.end):s+(i.kind==='event'?60:30),i}});
+      if(window.Classes&&Classes.meetings){const d0=P.parseDay(todayK).getTime();
+        Classes.meetings(now.getTime(),1).forEach(m=>ent.push({s:Math.round((m.s-d0)/60000),e:Math.round((m.e-d0)/60000),c:m.c}))}
+      const tl=L.timeline(ent,nowMin),anyT=today.filter(i=>!i.time);
 
       el.innerHTML=`<div class="td-date"><span class="td-hi">${L.greeting(now.getHours())}</span><b>${P.df({weekday:'long'}).format(now)}</b><span>${P.df({month:'long',day:'numeric',year:'numeric'}).format(now)}</span>
           ${st.anchor?`<div class="td-anchor">After I ${esc(st.anchor)}, I open my planner.</div>`:''}</div>
@@ -85,7 +103,9 @@ P.register({
         <div class="td-pri"></div><div class="td-setup"></div>${window.Classes?Classes.strip():''}${window.Birthdays?Birthdays.strip(todayK):''}
         <form class="td-add"><input class="grow" placeholder="Add something for today" required><button>Add</button></form>
         ${over.length?`<div class="td-overbox"><h2><span>Overdue · ${over.length}</span>${over.length>1?'<button class="td-mvall" type="button">Move all to today</button>':''}</h2><ul class="td-over">${over.slice(0,showOver?over.length:OVER_MAX).map(i=>row(i,todayK)).join('')}</ul>${!showOver&&over.length>OVER_MAX?`<button class="td-more" type="button">Show ${over.length-OVER_MAX} more overdue</button>`:''}</div>`:''}
-        <h2><span>Today</span>${today.length?`<span class="td-cnt">${today.length}</span>`:''}</h2>${today.length?`<ul>${today.map(i=>row(i,todayK)).join('')}</ul>`:`<p class="td-none">${esc(L.empty({todayK,over:over.length,done:doneN,hour:now.getHours()}))}</p>`}
+        <h2><span>Today</span>${today.length?`<span class="td-cnt">${today.length}</span>`:''}</h2>${ent.length?`<ul class="td-tl">${tl.map(x=>x.gap?gapRow(x.gap):x.c?classRow(x,nowMin):row(x.i,todayK,x.e<=nowMin)).join('')}</ul>`:''}
+        ${anyT.length?`${ent.length?'<div class="td-any">Anytime</div>':''}<ul>${anyT.map(i=>row(i,todayK)).join('')}</ul>`:''}
+        ${today.length?'':`<p class="td-none">${esc(L.empty({todayK,over:over.length,done:doneN,hour:now.getHours()}))}</p>`}
         ${next.length?`<h2><span>Next 3 days</span></h2><ul>${next.map(i=>row(i,todayK)).join('')}</ul>`:''}
         <div class="td-toast" hidden><span></span><button type="button">Undo</button></div>`;
       const ref=new Map();[...over,...today,...next].forEach(i=>ref.set(i.kind+i.id+'@'+i.day,i));
@@ -93,9 +113,13 @@ P.register({
       el.querySelectorAll('[data-move]').forEach(b=>b.onclick=e=>{e.stopPropagation();P.moveToToday(ref.get(b.dataset.move));draw();refresh()});
       const more=el.querySelector('.td-more');if(more)more.onclick=()=>{showOver=true;draw()};
       const ma=el.querySelector('.td-mvall');if(ma)ma.onclick=()=>{over.forEach(i=>P.moveToToday(i));draw();refresh()};
-      el.querySelector('.td-add').onsubmit=e=>{e.preventDefault();
-        const inp=e.target.querySelector('input'),t=Store.get('tasks',[]);
-        t.push({id:Date.now(),title:inp.value.trim(),due:todayK+'T23:59',done:false});Store.set('tasks',t);draw();refresh()};
+      const addF=el.querySelector('.td-add'),addI=addF.querySelector('input');
+      if(addAt)addI.placeholder='Add something at '+P.clock(addAt);
+      // Tap a free gap: the next thing you add lands at the start of it.
+      el.querySelectorAll('[data-gap]').forEach(b=>b.onclick=()=>{addAt=b.dataset.gap;addI.placeholder='Add something at '+P.clock(addAt);addI.focus()});
+      addF.onsubmit=e=>{e.preventDefault();
+        const t=Store.get('tasks',[]);
+        t.push({id:Date.now(),title:addI.value.trim(),due:todayK+'T'+(addAt||'23:59'),done:false});addAt='';Store.set('tasks',t);draw();refresh()};
       drawSetup();drawWorkout();window.Review&&Review.mount(el.querySelector('.td-pri'));
       if(undo)showToast();
     };
@@ -106,13 +130,22 @@ P.register({
         <div class="td-upt">${i.rep?'🔁 ':''}${esc(i.title)}</div><div class="d">${esc(when)}${i.sub?' · '+esc(i.sub):''}</div>
         ${doable?`<button class="td-updone" data-done="${k}">✓ Done</button>`:''}</div>`;
     }
-    function row(i,todayK){
+    function gapRow(g){
+      const at=pad(Math.floor(g[0]/60))+':'+pad(g[0]%60);
+      return `<li class="td-gap"><button type="button" data-gap="${at}">${L.free(g)}<span>+ Add</span></button></li>`;
+    }
+    function classRow(x,nowMin){
+      const c=x.c,cc=/^#[0-9a-f]{3,8}$/i.test(c.color||'')?c.color:'';
+      return `<li class="td-cls${x.e<=nowMin?' past':''}${x.s<=nowMin&&nowMin<x.e?' now':''}${cc?' sc-cl':''}"${cc?` style="--cc:${cc}"`:''}><span class="td-ev">🎓</span>
+        <div class="t">${esc(c.name)}<div class="d">${esc(P.clock(c.start)+(c.end?'\u2013'+P.clock(c.end):''))} · Class</div></div></li>`;
+    }
+    function row(i,todayK,past){
       const over=i.day<todayK;
       const when=over?'Overdue since '+P.dayLabel(i.day)
         :(i.day>todayK?P.dayLabel(i.day)+(i.time?' · '+P.clock(i.time):''):i.time?P.clock(i.time):i.kind==='event'?'All day':'Due today');
       const k=i.kind+i.id+'@'+i.day,doable=i.kind!=='event';
       const cc=i.color&&/^#[0-9a-f]{3,8}$/i.test(i.color)?i.color:'';
-      return `<li class="${over?'over':''}${doable?' td-tap':''}${cc?' sc-cl':''}"${cc?` style="--cc:${cc}"`:''}${doable?` data-done="${k}"`:''}>${doable?`<span class="td-ck" role="checkbox" aria-checked="false" aria-label="Mark ${esc(i.title)} done"></span>`:'<span class="td-ev">📅</span>'}
+      return `<li class="${over?'over':''}${past?' past':''}${doable?' td-tap':''}${cc?' sc-cl':''}"${cc?` style="--cc:${cc}"`:''}${doable?` data-done="${k}"`:''}>${doable?`<span class="td-ck" role="checkbox" aria-checked="false" aria-label="Mark ${esc(i.title)} done"></span>`:'<span class="td-ev">📅</span>'}
         <div class="t">${i.rep?'🔁 ':''}${esc(i.title)}${window.School?School.badge(i):''}<div class="d">${esc(when)}${i.sub?' · '+esc(i.sub):''}</div></div>
         ${over?`<button class="td-mv" data-move="${k}">Move to today</button>`:''}</li>`;
     }
@@ -230,6 +263,11 @@ li.over .td-ck{border-color:var(--bad)}
 .td-toast button{background:var(--bg);color:var(--ac);padding:10px 16px}
 @keyframes tdUp{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.td-gone,.td-toast,.td-bar div{transition:none!important;animation:none!important}}
+.td-gap{padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
+.td-gap button{width:100%;display:flex;justify-content:space-between;align-items:center;background:none!important;color:var(--mute)!important;border:1.5px dashed var(--line);box-shadow:none;font-size:14px;font-weight:700;letter-spacing:0;text-transform:none;padding:6px 14px;min-height:38px!important}
+.td-gap button span{color:var(--ac)}
+.td-tl li.past{opacity:.5}.td-cls.now{box-shadow:inset 4px 0 0 var(--ac)}
+.td-any{font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--mute);margin:14px 2px 6px}
 li.over .d{color:var(--bad,#e5484d)}`;
   document.head.append(s);
 }

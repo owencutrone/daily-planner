@@ -15,4 +15,11 @@ t('empty states',()=>{assert.match(L.empty({todayK:T,over:2,done:0,hour:9}),/ove
   assert.ok(L.empty({todayK:T,over:0,done:0,hour:21}).length>10);assert.ok(L.empty({todayK:T,over:0,done:0,hour:9}).length>10)});
 t('week strip runs Monday to Sunday with today and busy days',()=>{const w=L.week(T,['2026-12-20']);assert.equal(w[0].day,'2026-12-14');assert.equal(w[6].day,'2026-12-20');
   assert.ok(w[5].today);assert.ok(w[0].past&&!w[6].past);assert.ok(w[6].busy&&!w[5].busy)});
+t('timeline orders items and marks free gaps from now on',()=>{
+  const tl=L.timeline([{s:16*60,e:17*60,id:'b'},{s:9*60,e:10*60,id:'a'},{s:17*60,e:17*60+15,id:'c'}],14*60+30);
+  assert.deepEqual(tl.map(x=>x.gap?L.free(x.gap):x.id),['a','Free 2:30\u20134:00','b','c'])});
+t('timeline skips short gaps and overlaps',()=>{
+  const tl=L.timeline([{s:600,e:720},{s:660,e:690},{s:740,e:800}],0);
+  assert.deepEqual(tl.map(x=>x.gap?x.gap.join('-'):x.s),['0-600',600,660,740])});
+t('hm is 12-hour',()=>{assert.equal(L.hm(0),'12:00');assert.equal(L.hm(13*60+5),'1:05')});
 console.log(n+' passed');
