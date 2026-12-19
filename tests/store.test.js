@@ -97,4 +97,51 @@ t('persist: requests once, reports status',async()=>{
   const w=boot(mem(),{navigator});assert.equal(await w.Store.persist(),'on');await w.Store.persist();assert.equal(calls,1);
   const w2=boot(mem(),{navigator:{}});assert.equal(await w2.Store.persist(),'unsupported');
 });
+// ---- restore preview, recovery copy, undo marker (Dec 2026) ----
+const J=JSON.stringify;
+t('summary and describe count what a person recognises',()=>{
+  const w=boot(mem({'planner.tasks.v1':J([{id:1},{id:2}]),'planner.classes.v1':J([{id:'c',assignments:[{id:9}]}]),'planner.workoutdays.v1':J(['2026-12-01'])}));
+  const s=w.Store.summary();assert.equal(s.tasks,2);assert.equal(s.classes,1);assert.equal(s.assignments,1);assert.equal(s.workouts,1);assert.equal(s.events,0);
+  assert.equal(w.Store.describe(s),'2 tasks, 1 class, 1 assignment and 1 workout day');
+  assert.equal(w.Store.describe({}),'nothing yet');
+});
+t('compare shows lost and added items by id, and settings changes',()=>{
+  const w=boot(mem({'planner.tasks.v1':J([{id:1},{id:2},{id:3}]),'planner.looks.v1':J({t:'a'})}));
+  const c=w.Store.compare({'planner.tasks.v1':J([{id:1},{id:4}]),'planner.events.v1':J([{id:'e'}]),'planner.looks.v1':J({t:'b'})});
+  const tk=c.rows.find(r=>r.key==='tasks'),ev=c.rows.find(r=>r.key==='events');
+  assert.deepEqual([tk.now,tk.after,tk.lost,tk.added],[3,2,2,1]);
+  assert.deepEqual([ev.now,ev.after,ev.lost,ev.added],[0,1,0,1]);
+  assert.equal(c.lost,2);assert.equal(c.settings,true);assert.equal(c.same,false);assert.equal(c.empty,false);
+});
+t('compare flags an identical copy and an empty copy',()=>{
+  const w=boot(mem({'planner.tasks.v1':J([{id:1}])}));
+  assert.equal(w.Store.compare(w.Store.dump()).same,true);
+  const e=w.Store.compare({});assert.equal(e.empty,true);assert.equal(e.lost,1);
+});
+t('compare never throws on junk values',()=>{
+  const w=boot(mem({'planner.tasks.v1':'{bad'}));const c=w.Store.compare({'planner.tasks.v1':'nope','planner.classes.v1':'5'});assert.ok(Array.isArray(c.rows));
+});
+t('parseBackup gives plain reasons',()=>{
+  const w=boot(mem());const r=f=>{try{w.Store.parseBackup(f);return 'ok'}catch(e){return e.reason}};
+  assert.equal(r('not json'),'notBackup');assert.equal(r(J({app:'other',data:{}})),'notBackup');
+  assert.equal(r(J({app:'daily-planner',data:{'planner.tasks.v1':5}})),'notBackup');
+  assert.equal(r(J({app:'daily-planner',schema:w.Store.SCHEMA+1,data:{}})),'newer');
+  assert.equal(r(J(w.Store.exportObject())),'ok');
+});
+t('recoveryCopy: offered only when the planner is empty and a copy has data',()=>{
+  const ls=mem({'planner.tasks.v1':J(tasks)});const w=boot(ls);
+  assert.equal(w.Store.recoveryCopy(),null,'has data: nothing offered');
+  ls.setItem('planner.tasks.v1','[]');
+  const rc=w.Store.recoveryCopy();assert.ok(rc,'empty planner: newest copy offered');
+  w.Store.restoreSnapshot(rc.id);assert.deepEqual(w.Store.get('tasks',[]),tasks);
+  assert.equal(w.Store.recoveryCopy(),null);
+});
+t('recoveryCopy: no copies means nothing offered',()=>{assert.equal(boot(mem()).Store.recoveryCopy(),null)});
+t('undo restore: pre-restore copy brings back what was there',()=>{
+  const ls=mem({'planner.tasks.v1':J(tasks)});const w=boot(ls);const S=w.Store;
+  S.load({'planner.tasks.v1':J([{id:7}])},1);S.markRestored('x');
+  assert.equal(S.justRestored().what,'x');assert.equal(S.justRestored(Date.now()+2*864e5),null,'expires after a day');
+  S.restoreSnapshot('pre-restore');assert.deepEqual(S.get('tasks',[]),tasks);
+  S.clearRestored();assert.equal(S.justRestored(),null);
+});
 console.log(n+' passed');
