@@ -64,10 +64,12 @@ async function push(env, sub, payload) {
 const sha = async (s) => b64u.enc(await crypto.subtle.digest('SHA-256', enc.encode(s))).slice(0, 24);
 const rid = () => b64u.enc(crypto.getRandomValues(new Uint8Array(18)));
 // Local time in the phone's own time zone (sent by the app), so quiet hours follow the person, not the server.
+// Falls back to Winnipeg (Central time, with daylight saving) when the phone sent nothing usable.
+const DEFAULT_TZ = 'America/Winnipeg';
+const okTz = (tz) => { if (typeof tz !== 'string' || !tz || tz === 'UTC' || tz === 'Etc/Unknown') return false; try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch (e) { return false; } };
+const fmt = (tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 function local(ms, tz) {
-  let p;
-  try { p = new Intl.DateTimeFormat('en-GB', { timeZone: tz || 'UTC', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms)); }
-  catch (e) { p = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms)); }
+  const p = fmt(okTz(tz) ? tz : DEFAULT_TZ).formatToParts(new Date(ms));
   const g = (t) => p.find((x) => x.type === t).value;
   return { day: g('year') + '-' + g('month') + '-' + g('day'), min: +g('hour') * 60 + +g('minute') };
 }
@@ -76,8 +78,8 @@ const inQuiet = (set, l) => {
   const a = set.quietStart, b = set.quietEnd; // minutes after midnight
   return a > b ? (l.min >= a || l.min < b) : (l.min >= a && l.min < b);
 };
-const DEF = { quietOn: true, quietStart: 22 * 60 + 30, quietEnd: 7 * 60, cap: 4, tz: 'UTC' };
-const clean = (s) => ({ ...DEF, ...Object.fromEntries(Object.entries(s || {}).filter(([k]) => k in DEF)) });
+const DEF = { quietOn: true, quietStart: 22 * 60 + 30, quietEnd: 7 * 60, cap: 4, tz: DEFAULT_TZ };
+const clean = (s) => { const o = { ...DEF, ...Object.fromEntries(Object.entries(s || {}).filter(([k]) => k in DEF)) }; if (!okTz(o.tz)) o.tz = DEFAULT_TZ; return o; };
 async function auth(env, body) {
   if (!body || !body.id || !body.token) return null;
   const rec = await env.PLANNER.get('s:' + body.id, 'json');

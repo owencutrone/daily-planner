@@ -16,7 +16,7 @@ const b64u=b=>Buffer.from(b).toString('base64url');
   global.fetch=async(u,o)=>{pushes.push(NOW);return {ok:true,status:201}};
   const post=async(p,b)=>(await W.fetch(new Request('https://x'+p,{method:'POST',body:JSON.stringify(b)}),env)).json();
   const sub={endpoint:'https://push.example/abc',keys:{p256dh:b64u(uraw),auth:b64u(c.getRandomValues(new Uint8Array(16)))}};
-  const settings={tz:'America/Toronto',quietOn:true,quietStart:1350,quietEnd:420,cap:4};
+  const settings={tz:'America/Winnipeg',quietOn:true,quietStart:1350,quietEnd:420,cap:4};
   const reg=await post('/subscribe',{subscription:sub,settings}),A={id:reg.id,token:reg.token};
   const M=60000,H=3600000;
   let n=0;const t=async(name,f)=>{try{pushes=[];await f();n++;console.log('ok  ',name)}catch(e){console.log('FAIL',name,'\n',e);process.exitCode=1}};
@@ -34,9 +34,9 @@ const b64u=b=>Buffer.from(b).toString('base64url');
     assert(r.sent.includes('2026-12-19|a'));assert(!r.sent.includes('2026-12-19|b'));
   });
   await t('reminder from quiet hours is dropped for good, not sent at 7:05',async()=>{
-    NOW=Date.UTC(2026,11,20,4,0); // 23:00 Toronto
+    NOW=Date.UTC(2026,11,20,4,0); // 23:00 Winnipeg (UTC-5 all year since Nov 2026)
     await post('/sync',{...A,settings,items:[item('q1',NOW)]});
-    NOW=Date.UTC(2026,11,20,12,5); // 7:05 Toronto
+    NOW=Date.UTC(2026,11,20,12,5); // 7:05 Winnipeg
     await cronAwait();assert.equal(pushes.length,0);
   });
   await t('expired reminder (u in the past) is dropped',async()=>{
@@ -61,6 +61,25 @@ const b64u=b=>Buffer.from(b).toString('base64url');
     const body={...A,settings,items:[item('w|1',NOW+H)]};await post('/sync',body);
     let puts=0;const put=env.PLANNER.put;env.PLANNER.put=async(k,v)=>{puts++;return put(k,v)};
     await post('/sync',body);env.PLANNER.put=put;assert.equal(puts,0);
+  });
+  await t('no or bad time zone from the phone: Winnipeg quiet hours (6:30 Winnipeg is quiet, 11:30 UTC would not be)',async()=>{
+    for(const tz of [undefined,'','UTC','Not/AZone']){
+      const s2={...settings};if(tz===undefined)delete s2.tz;else s2.tz=tz;
+      await post('/sync',{...A,settings:s2,items:[item('nz|'+tz,Date.UTC(2026,11,24,11,30))]});
+      assert.equal(JSON.parse(kv.get('s:'+A.id)).settings.tz,'America/Winnipeg');
+    }
+    NOW=Date.UTC(2026,11,24,11,31);await cronAwait();assert.equal(pushes.length,0);
+  });
+  await t('July 2027 (Winnipeg UTC-5): 22:00 Winnipeg is sent, 22:45 is quiet',async()=>{
+    NOW=Date.UTC(2027,6,10,3,0); // 22:00 Winnipeg
+    await post('/sync',{...A,settings,items:[item('dst|a',NOW)]});await cronAwait();assert.equal(pushes.length,1);
+    NOW=Date.UTC(2027,6,10,3,45); // 22:45 Winnipeg
+    await post('/sync',{...A,settings,items:[item('dst|b',NOW)]});await cronAwait();assert.equal(pushes.length,1);
+  });
+  await t('a phone in another zone uses its own quiet hours',async()=>{
+    const paris={...settings,tz:'Europe/Paris'};NOW=Date.UTC(2027,0,5,12,0); // 13:00 Paris, 06:00 Winnipeg
+    await post('/sync',{...A,settings:paris,items:[item('pz|1',NOW)]});await cronAwait();assert.equal(pushes.length,1);
+    await post('/sync',{...A,settings,items:[]});
   });
   Date.now=realNow;console.log(n+' passed');
 })();
