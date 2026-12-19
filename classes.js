@@ -1,5 +1,6 @@
 // Classes feature. Own data: Store.get('classes', []). Edit only this file.
-// class = {id,name,color,days:[0-6],start,end,assignments:[{id,title,due:'YYYY-MM-DD',done,grade,pri?}],exams?:[see exams.js]}
+// class = {id,name,color,days:[0-6],start,end,assignments:[{id,title,due:'YYYY-MM-DD',done,grade,weight?,pri?}],exams?:[see exams.js, plus grade?,weight?]}
+// Grades are optional; grades.js turns them into the average on each card.
 // Tasks can point at a class with task.classId; they show up under Upcoming here (see school.js).
 (function(){
 const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -67,6 +68,15 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   const [cid,eid]=b.dataset.study.split(':'),c=Store.get('classes',[]).find(k=>String(k.id)===cid),x=c&&(c.exams||[]).find(k=>String(k.id)===eid);
   if(x&&window.Focus&&Focus.study)Focus.study(c.name+' '+x.title,{kind:'exam',id:x.id})});
 function examRows(list){return list.map(({c,e})=>`<div class="ex-row" style="--cc:${c.color}"><div class="ex-t"><b>${escH(c.name)} ${escH(e.title)}</b><span class="d">${fmtDate(e.date)}${e.time?' '+fmtTime(e.time):''}</span></div><span class="ex-cd">${Exams.countdown(e.date,today())}</span><button type="button" class="ex-study" data-study="${c.id}:${e.id}">Study</button></div>`).join('')}
+// Ask for a grade, then an optional weight. Returns true when something changed.
+function askGrade(it){
+  const v=prompt('Grade for '+it.title+' (like 85, 85% or 17/20; blank to clear)',it.grade||'');if(v===null)return false;
+  it.grade=v.trim();
+  if(!it.grade){delete it.grade;delete it.weight;return true}
+  const w=prompt('Weight (optional, like 20 for 20% of the mark; blank = counts the same as the rest)',it.weight||'');
+  if(w!==null){const n=parseFloat(w);if(n>0)it.weight=n;else delete it.weight}
+  return true;
+}
 let tickTimer=0;
 function tick(){
   const e=document.querySelectorAll('.cl-next');
@@ -161,7 +171,7 @@ function cssOnce(){
 .ex-box{background:var(--card);border-radius:12px;padding:10px 14px;margin-bottom:10px}.ex-row{display:flex;align-items:center;gap:10px;padding:8px 0 8px 10px;border-left:4px solid var(--cc)}.ex-row+.ex-row{border-top:1px solid var(--line)}
 .ex-t{flex:1;min-width:0}.ex-t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ex-cd{font-weight:800;color:var(--ac);white-space:nowrap;font-size:14px}
 #view .ex-study{min-height:40px;padding:0 14px;font-size:14px;flex:none}.ex-x{flex:none}.ex-h{margin:12px 0 2px}.cl-xf select{width:auto}
-.cl-prog{display:flex;align-items:center;gap:10px;margin-bottom:10px}.cl-bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.cl-bar div{height:100%;border-radius:4px}`;
+.cl-avg{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}.cl-avg b{font-size:22px;font-weight:800}.ex-g{font-weight:800;white-space:nowrap;font-size:14px}.cl-prog{display:flex;align-items:center;gap:10px;margin-bottom:10px}.cl-bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.cl-bar div{height:100%;border-radius:4px}`;
   document.head.append(e);
 }
 Planner.register({
@@ -318,6 +328,9 @@ Planner.register({
         const openT=tasks.filter(t=>!t.done&&String(t.classId)===String(c.id)).length;
         if(tot){const pr=el_('div','cl-prog');
           pr.innerHTML=`<div class="cl-bar"><div style="width:${Math.round(dn/tot*100)}%;background:${c.color}"></div></div><span class="d">${dn} of ${tot} done</span>`;card.append(pr)}
+        const gs=window.Grades&&Grades.summary(c);
+        if(gs){const av=el_('div','cl-avg');av.append(el_('b','',Grades.fmt(gs.avg)),
+          el_('span','d',(gs.weighted?'Weighted average':'Average')+' of '+gs.n+(gs.n===1?' grade':' grades')+' · last: '+gs.last.join(', ')));card.append(av)}
         if(openT)card.append(el_('div','d',openT+(openT===1?' open task':' open tasks')+' linked to this class'));
 
         const exs=(c.exams||[]).filter(e=>e.date>=todayK).sort((a,b)=>a.date<b.date?-1:1);
@@ -327,6 +340,15 @@ Planner.register({
           const x=el_('button','x ex-x','✕');x.setAttribute('aria-label','Delete '+e.title);
           x.onclick=()=>{c.exams=c.exams.filter(k=>k!==e);save();draw();window.Reminders&&Reminders.check();window.Push&&Push.sync()};
           r.append(x);exb.append(r)})}
+        const past=(c.exams||[]).filter(e=>e.date<todayK).sort((a,b)=>a.date<b.date?1:-1).slice(0,5);
+        if(past.length){exb.append(el_('div','cl-lbl ex-h','Past exams'));past.forEach(e=>{
+          const r=el_('div','ex-row');r.style.setProperty('--cc',c.color);
+          const t=el_('div','ex-t');t.append(el_('b','',e.title),el_('span','d',fmtDate(e.date)+(e.weight?' · weight '+e.weight:'')));
+          const g=el_('button','x ex-g',e.grade||'Grade');g.style.color='var(--ac)';g.setAttribute('aria-label','Grade for '+e.title);
+          g.onclick=()=>{if(askGrade(e)){save();draw()}};
+          const x=el_('button','x ex-x','✕');x.setAttribute('aria-label','Delete '+e.title);
+          x.onclick=()=>{c.exams=c.exams.filter(k=>k!==e);save();draw()};
+          r.append(t,g,x);exb.append(r)})}
         const xf=el_('form','cl-af cl-xf');
         xf.innerHTML='<input class="grow" name="t" placeholder="Add exam or test" required><input type="date" name="d" required><input type="time" name="h" title="Time (optional)"><select name="s" aria-label="Start studying">'+[1,2,3,5,7,10,14].map(n=>`<option value="${n}"${n===3?' selected':''}>Study ${n} day${n>1?'s':''} before</option>`).join('')+'</select><button>Add exam</button>';
         xf.onsubmit=e=>{e.preventDefault();(c.exams=c.exams||[]).push({id:Date.now(),title:xf.t.value.trim(),date:xf.d.value,...(xf.h.value?{time:xf.h.value}:{}),study:+xf.s.value});
@@ -340,19 +362,18 @@ Planner.register({
           const cb=el_('input');cb.type='checkbox';cb.checked=a.done;cb.setAttribute('aria-label','Done');
           cb.onchange=()=>{a.done=cb.checked;save();draw();if(a.done)S.doneToast(a.title,()=>{a.done=false;save();draw()})};
           const box=el_('div','t',a.title);if(!a.done)box.insertAdjacentHTML('beforeend',S.badge(a));
-          box.append(el_('div','d',(a.due?fmtDate(a.due):'No due date')+(a.grade?' · Grade: '+a.grade:'')));
+          box.append(el_('div','d',(a.due?fmtDate(a.due):'No due date')+(a.grade?' · Grade: '+a.grade+(a.weight?' (weight '+a.weight+')':''):'')));
           const g=el_('button','x','Grade');g.style.color='var(--ac)';g.setAttribute('aria-label','Grade for '+a.title);
-          g.onclick=()=>{const v=prompt('Grade for '+a.title+' (blank to clear)',a.grade||'');
-            if(v!==null){a.grade=v.trim();save();draw()}};
+          g.onclick=()=>{if(askGrade(a)){save();draw()}};
           const x=el_('button','x','✕');
           x.setAttribute('aria-label','Delete '+a.title);
           x.onclick=()=>{c.assignments=c.assignments.filter(k=>k!==a);save();draw()};
           li.append(cb,box,g,x);ul.append(li);
         }));
 
-        af.innerHTML='<input class="grow" placeholder="Add assignment" required><input type="date"><input placeholder="Grade (optional)" size="8">'+S.priSelect('pri','')+'<button>Add</button>';
-        af.onsubmit=e=>{e.preventDefault();const [t,d,g]=af.querySelectorAll('input'),pr=af.querySelector('[name=pri]').value;
-          c.assignments.push({id:Date.now(),title:t.value.trim(),due:d.value||null,done:false,grade:g.value.trim(),...(pr?{pri:pr}:{})});
+        af.innerHTML='<input class="grow" placeholder="Add assignment" required><input type="date"><input placeholder="Grade (optional)" size="8"><input placeholder="Weight" size="5" inputmode="decimal" aria-label="Weight (optional)">'+S.priSelect('pri','')+'<button>Add</button>';
+        af.onsubmit=e=>{e.preventDefault();const [t,d,g,w]=af.querySelectorAll('input'),wn=parseFloat(w.value),pr=af.querySelector('[name=pri]').value;
+          c.assignments.push({id:Date.now(),title:t.value.trim(),due:d.value||null,done:false,grade:g.value.trim(),...(wn>0&&g.value.trim()?{weight:wn}:{}),...(pr?{pri:pr}:{})});
           save();draw()};
       });
       lz.run();
