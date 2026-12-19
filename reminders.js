@@ -81,6 +81,7 @@ function plan(s,now){
     if(!s.digestOn)out.push({tag:i.day+'|'+id+'|dayof',at:atTime(i.day,i.time&&hm(i.time)<hm(s.defaultTime)?'07:30':s.defaultTime),pri:1,item:i,
       title:i.title,body:i.time?'Today at '+P.clock(i.time):i.kind==='event'?'All day today.':'Due today.'});
   });
+  (P.extraPlan||[]).forEach(f=>{try{out.push(...f(s,now,todayK))}catch(e){}});  // hook: other features add reminders
   return out.sort((a,b)=>a.at-b.at||a.pri-b.pri);
 }
 
