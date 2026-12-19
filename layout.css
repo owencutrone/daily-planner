@@ -48,3 +48,5 @@ li.over .d{overflow-wrap:anywhere}
 #view .cf .cdays input{width:24px;height:24px}
 #view .ev-tip{margin:-4px 0 0}
 #view .td-step .td-anc{margin-top:10px}
+/* Today streak card: on phone widths the week dots get their own row so the streak line isn't squeezed into a sliver */
+@media (max-width:430px){#view .td-habit{grid-template-columns:1fr}#view .td-week{justify-content:space-between}#view .td-fire{flex-direction:row;align-items:baseline;gap:10px;flex-wrap:wrap}#view .td-fire span{max-width:none;margin:0}}
