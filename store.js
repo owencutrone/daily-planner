@@ -65,11 +65,57 @@ window.Store=(()=>{
       return e.length;
     },
     exportObject(){return {app:'daily-planner',schema:SCHEMA,saved:new Date().toISOString(),data:S.dump()}},
+    // Throws an Error whose .reason is 'notBackup' | 'newer' so the UI can explain it in plain words.
     parseBackup(text){
-      const j=JSON.parse(text);
-      if(!j||j.app!=='daily-planner'||!j.data||typeof j.data!=='object')throw new Error('not a backup');
+      const bad=r=>{const e=new Error(r);e.reason=r;return e};
+      let j;try{j=JSON.parse(text)}catch(e){throw bad('notBackup')}
+      if(!j||j.app!=='daily-planner'||!j.data||typeof j.data!=='object')throw bad('notBackup');
+      if(Object.values(j.data).some(v=>typeof v!=='string'))throw bad('notBackup');
+      if(Number.isInteger(j.schema)&&j.schema>SCHEMA)throw bad('newer');
       return j;
     },
+    // ---- restore preview: what is in a dump, and what a restore would change ----
+    // Counts the things a person recognises. Everything else counts as "settings".
+    summary(data=S.dump()){
+      const val=n=>{const v=data[P+n+'.v1'];if(v==null)return null;try{return JSON.parse(v)}catch(e){return null}};
+      const arr=n=>{const v=val(n);return Array.isArray(v)?v:[]};
+      const cls=arr('classes'),wd=val('workoutdays');
+      return {tasks:arr('tasks').length,events:arr('events').length,classes:cls.length,
+        assignments:cls.reduce((n,c)=>n+((c&&c.assignments)||[]).length,0),
+        workouts:Array.isArray(wd)?wd.length:wd&&typeof wd==='object'?Object.keys(wd).length:0};
+    },
+    LABELS:{tasks:['task','tasks'],events:['event','events'],classes:['class','classes'],assignments:['assignment','assignments'],workouts:['workout day','workout days']},
+    // Short line like "12 tasks, 3 events and 2 classes" ('nothing yet' when empty).
+    describe(sum){
+      const p=Object.keys(S.LABELS).filter(k=>sum[k]).map(k=>sum[k]+' '+S.LABELS[k][sum[k]===1?0:1]);
+      return !p.length?'nothing yet':p.length===1?p[0]:p.slice(0,-1).join(', ')+' and '+p[p.length-1];
+    },
+    // Compare a dump with what is on the phone now. rows: [{key,label,now,after,lost,added}]
+    // lost = items (by id) on the phone now that the dump does not have. settings: true if anything else differs.
+    compare(data){
+      const cur=S.dump(),a=S.summary(cur),b=S.summary(data);
+      const ids=(d,n)=>{try{const v=JSON.parse(d[P+n+'.v1']);return Array.isArray(v)?v.map(x=>x&&x.id).filter(x=>x!=null).map(String):[]}catch(e){return []}};
+      const asg=d=>{try{return JSON.parse(d[P+'classes.v1']).flatMap(c=>(c.assignments||[]).map(x=>String(x.id)))}catch(e){return []}};
+      const days=d=>{try{const v=JSON.parse(d[P+'workoutdays.v1']);return Array.isArray(v)?v.map(String):[]}catch(e){return []}};
+      const diff=(x,y)=>{const sy=new Set(y);return x.filter(i=>!sy.has(i)).length};
+      const idl={tasks:[ids(cur,'tasks'),ids(data,'tasks')],events:[ids(cur,'events'),ids(data,'events')],
+        classes:[ids(cur,'classes'),ids(data,'classes')],assignments:[asg(cur),asg(data)],workouts:[days(cur),days(data)]};
+      const rows=Object.keys(S.LABELS).map(k=>{
+        const l=idl[k],lost=l?diff(l[0],l[1]):Math.max(0,a[k]-b[k]),added=l?diff(l[1],l[0]):Math.max(0,b[k]-a[k]);
+        return {key:k,label:S.LABELS[k][1],now:a[k],after:b[k],lost,added};
+      }).filter(r=>r.now||r.after);
+      const main=new Set(['tasks','events','classes','workoutdays'].map(n=>P+n+'.v1'));
+      const other=d=>JSON.stringify(Object.keys(d).filter(k=>k.startsWith(P)&&!main.has(k)).sort().map(k=>[k,d[k]]));
+      return {rows,settings:other(cur)!==other(data),same:JSON.stringify(Object.entries(cur).sort())===JSON.stringify(Object.entries(data).filter(([k])=>k.startsWith(P)).sort()),
+        lost:rows.reduce((n,r)=>n+r.lost,0),empty:!Object.values(b).some(Boolean)};
+    },
+    // When the planner is empty but an automatic copy has something in it, offer that copy (newest first).
+    // (Settings-only keys such as the theme or "days opened" do not count: the app writes those on its own.)
+    recoveryCopy(){
+      if(Object.values(S.summary()).some(Boolean))return null;
+      return S.snapshots().find(s=>{const d=S.snapshotData(s.id);return d&&Object.values(S.summary(d.data)).some(Boolean)})||null;
+    },
+    snapshotData(id){try{const o=JSON.parse(raw(BAK+'snap.'+id));return o&&o.data?o:null}catch(e){return null}},
     // ---- snapshots: one per day, newest 7 kept, plus a pre-restore/pre-migration safety copy ----
     snapshot(tag){
       if(!S.hasData())return false;               // never overwrite good copies with an empty state
@@ -91,10 +137,16 @@ window.Store=(()=>{
       allKeys().filter(k=>k.startsWith(BAK+'snap.')&&!l.some(s=>s.key===k)).forEach(del);
     },
     restoreSnapshot(id){
-      const o=JSON.parse(raw(BAK+'snap.'+id));
-      if(!o||!o.data)throw new Error('bad snapshot');
+      const o=S.snapshotData(id);
+      if(!o)throw new Error('bad snapshot');
       return S.load(o.data,o.schema);
     },
+    // Restore marker so the Backup tab can say "Restored" and offer Undo after the reload.
+    markRestored(what){put(META+'restored')(JSON.stringify({at:new Date().toISOString(),what}))},
+    justRestored(now=Date.now()){
+      try{const o=JSON.parse(raw(META+'restored'));return o&&now-new Date(o.at).getTime()<864e5&&raw(BAK+'snap.pre-restore')!==null?o:null}catch(e){return null}
+    },
+    clearRestored(){del(META+'restored')},
     // ---- backup reminder ----
     markExported(){put(META+'lastExport')(new Date().toISOString());del(META+'snooze')},
     lastExport(){return raw(META+'lastExport')},
