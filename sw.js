@@ -5,7 +5,7 @@ const SHELL=[
   './','index.html','manifest.webmanifest',
   'editorial.css','polish.css','layout.css',
   'store.js','recurrence.js','school.js','today.js','calendar.js','tasks.js','events.js','import.js','workouts.js','classes.js','review.js','search.js','quickadd.js',
-  'reminders.js','push.js','league.js','ics.js','settings.js','welcome.js','app.js','polish.js',
+  'undo.js','focus.js','reminders.js','push.js','league.js','ics.js','settings.js','welcome.js','app.js','polish.js',
   'icon-180.png','icon-192.png','icon-512.png'
 ];
 // cache:'reload' skips the browser's HTTP cache, so an update never mixes fresh files with stale copies.
@@ -30,5 +30,17 @@ self.addEventListener('message',e=>{
   caches.open(C).then(c=>Promise.all(SHELL.map(u=>c.match(u).then(r=>r?null:u)))).then(m=>port.postMessage({version:CACHE_VERSION,total:SHELL.length,missing:m.filter(Boolean)}))
     .catch(()=>port.postMessage({version:CACHE_VERSION,total:SHELL.length,missing:SHELL.slice()}));
 });
-self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.matchAll({type:'window'}).then(l=>l.length?l[0].focus():clients.openWindow('./#today')))});
-self.addEventListener('push',e=>{let d={};try{d=e.data.json()}catch(x){}e.waitUntil(self.registration.showNotification(d.title||'Daily Planner',{body:d.body||'',icon:'icon-192.png',tag:d.tag,data:{url:d.url||'./#today'}}))});
+// Tapping a notification opens the tab it is about. Reminder tags look like 'YYYY-MM-DD|task12|lead|..'.
+const urlFor=(tag,fallback)=>{
+  const k=String(tag||'').split('|')[1]||'',m=k.match(/^(task|event|assignment|focus|review|class)/);
+  return m?'./#'+({task:'tasks',event:'events',assignment:'classes',class:'classes'}[m[1]]||m[1]):(fallback||'./#today');
+};
+self.addEventListener('notificationclick',e=>{
+  e.notification.close();
+  const url=urlFor(e.notification.tag,(e.notification.data||{}).url);
+  e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(l=>{
+    if(!l.length)return clients.openWindow(url);
+    const c=l[0];c.postMessage({type:'open',url});return c.focus();
+  }));
+});
+self.addEventListener('push',e=>{let d={};try{d=e.data.json()}catch(x){}e.waitUntil(self.registration.showNotification(d.title||'Daily Planner',{body:d.body||'',icon:'icon-192.png',tag:d.tag,data:{url:urlFor(d.tag,d.url)}}))});
