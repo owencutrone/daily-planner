@@ -5,11 +5,7 @@ const menu=document.getElementById('menu'),view=document.getElementById('view'),
 // icon + glow colour for each tab (unknown tabs get a generic one)
 const ICONS={today:['☀️','#ffb020'],calendar:['📅','#ff4d6d'],tasks:['✅','#2ee66b'],events:['🎉','#b061ff'],
   workouts:['💪','#ff7a1a'],classes:['🎓','#3da5ff'],reminders:['🔔','#ffd400'],league:['🏆','#00e0c6'],
-<<<<<<< HEAD
-  review:['📝','#7c5cff'],focus:['⏱️','#3dffa8'],import:['📥','#00e5ff'],looks:['🎨','#ff4fd8'],backup:['☁️','#4da3ff']};
-=======
-  review:['📝','#7c5cff'],import:['📥','#00e5ff'],looks:['🎨','#ff4fd8'],backup:['☁️','#4da3ff'],help:['❓','#c6ff3d']};
->>>>>>> origin/main
+  review:['📝','#7c5cff'],focus:['⏱️','#3dffa8'],import:['📥','#00e5ff'],looks:['🎨','#ff4fd8'],backup:['☁️','#4da3ff'],help:['❓','#c6ff3d']};
 function setMenu(open){
   if(open)menu.style.top=document.querySelector('header').getBoundingClientRect().bottom+'px';
   menu.hidden=scrim.hidden=!open;btn.classList.toggle('open',open);btn.setAttribute('aria-expanded',open);
