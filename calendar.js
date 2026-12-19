@@ -4,7 +4,6 @@ const pad=n=>String(n).padStart(2,'0');
 const key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const parse=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const time=s=>new Date(s).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 const feat=id=>Planner.features.find(f=>f.id===id);
 const due=id=>{const f=feat(id);try{return f&&f.dueItems?f.dueItems():[]}catch(e){return []}};
 const KIND={Event:'e',Task:'t',Assignment:'a','Workout plan':'w'};
@@ -15,8 +14,8 @@ function buildIndex(cur){
   const y=cur.getFullYear(),occ=Planner.occurrences(`${y-1}-01-01`,`${y+1}-12-31`);
   occ.forEach(o=>{
     if(o.done)return;const t=o.title+(o.rep?' 🔁':'');
-    if(o.kind==='event')add(o.day,{t,s:o.time?time(o.day+'T'+o.time):'All day',kind:'Event',o:o.time||''});
-    else add(o.day,{t,s:o.time?time(o.day+'T'+o.time):'Due',kind:'Task',o:o.time||'23:59'});
+    if(o.kind==='event')add(o.day,{t,s:o.time?Planner.clock(o.time):'All day',kind:'Event',o:o.time||''});
+    else add(o.day,{t,s:o.time?Planner.clock(o.time):'Due',kind:'Task',o:o.time||'23:59'});
   });
   due('classes').forEach(a=>add(a.due.slice(0,10),{t:a.title,s:'Due',kind:'Assignment',o:'99'}));
   due('workouts').forEach(w=>add(w.due.slice(0,10),{t:w.title.replace(/^Workout: /,''),s:'Planned',kind:'Workout plan',o:'08'}));
@@ -61,7 +60,7 @@ Planner.register({
       <div class="cal-body"></div>`;
     const q=s=>el.querySelector(s);
     const days=()=>Store.get('workoutdays',[]);
-    const fmt=(d,o)=>d.toLocaleDateString([],o);
+    const fmt=(d,o)=>Planner.df(o).format(d);
     const weekStart=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate()-d.getDay());
     const itemsOf=k=>idx[k]||[];
     const dots=k=>{const kinds=[...new Set(itemsOf(k).map(i=>KIND[i.kind]))].slice(0,3);return `<span class="cal-dots">${kinds.map(c=>`<u class="${c}"></u>`).join('')}</span>`};
@@ -125,8 +124,11 @@ Planner.register({
       body.querySelector('.cal-wk').onclick=()=>toggle(k);
       body.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>setMode(b.dataset.o));
     }
+    // The index covers 3 years and only depends on saved data, so tapping around a month reuses it.
+    let idxKey='';
     function draw(){
-      idx=buildIndex(cur);
+      const ik=cur.getFullYear()+'|'+Planner.dayKey(new Date())+'|'+Store.rev;
+      if(ik!==idxKey){idx=buildIndex(cur);idxKey=ik}
       const set=new Set(days()),todayK=key(new Date());
       el.querySelectorAll('.cal-seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===mode));
       q('.cal-jump').value=key(cur);

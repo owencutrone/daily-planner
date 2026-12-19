@@ -34,7 +34,7 @@ Planner.register({
     el.innerHTML=`<form class="tk-f"><input class="grow" placeholder="Add a task" required><input type="datetime-local">
       ${classes.length?`<select name="cls" aria-label="Class"><option value="">No class</option>${classes.map(c=>`<option value="${c.id}">${String(c.name).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))}</option>`).join('')}</select>`:''}
       ${S.priSelect('pri','')}<div class="grow tk-rp"></div>${remSel()}<button>Add</button><button type="button" class="tk-c" hidden>Cancel</button></form>
-      <h2>To do</h2><div class="tk-chips"></div><div class="tk-groups"></div><p class="d tk-tip" hidden>Tap a task to change it. Tick the box when it’s done.</p><h2>Done</h2><ul class="done"></ul>`;
+      <h2>To do</h2><div class="tk-chips"></div><div class="tk-groups"></div><p class="d tk-tip" hidden>Tap a task to change it. Tick the box when it’s done.</p><h2 class="tk-dh">Done</h2><ul class="done"></ul>`;
     const form=el.querySelector('.tk-f'),[title,due]=form.querySelectorAll('input'),cancel=el.querySelector('.tk-c');
     const clsSel=form.querySelector('[name=cls]'),priSel=form.querySelector('[name=pri]');
     const rp=R().picker(el.querySelector('.tk-rp'),()=>due.value.slice(0,10)),rs=el.querySelector('.rem-s');
@@ -73,6 +73,7 @@ Planner.register({
       li.append(cb,box,x);return li;
     };
     const draw=()=>{
+      const lz=Planner.lazy(el);   // long lists draw as you scroll toward them
       const today=Planner.dayKey(new Date()),todo=[],done=[];
       const filter=S.chips(el.querySelector('.tk-chips'),classes,'tasks',()=>draw(),{none:true});
       tasks.filter(t=>S.matches(S.classFor(classes,t.classId)?t.classId:null,filter)).forEach(t=>{
@@ -89,11 +90,14 @@ Planner.register({
       groups.forEach(g=>{
         const h=document.createElement('h3');h.className='sc-gh'+(g.id==='over'?' over':'');h.innerHTML=g.label+' <span>'+g.rows.length+'</span>';
         const ul=document.createElement('ul');ul.className='todo';
-        g.rows.forEach(r=>ul.append(rowFor(r.item,r.day,false)));gs.append(h,ul);
+        lz.add(()=>gs.append(h,ul));
+        g.rows.forEach(r=>lz.add(()=>ul.append(rowFor(r.item,r.day,false))));
       });
-      const ul=el.querySelector('.done');ul.innerHTML='';
-      done.sort(ord).reverse().forEach(([t,day,d])=>ul.append(rowFor(t,day,d)));
-      el.querySelector('.tk-tip').hidden=!todo.length;
+      const ul=el.querySelector('.done'),dh=el.querySelector('.tk-dh');ul.innerHTML='';
+      el.querySelector('.tk-tip').hidden=true;dh.hidden=true;
+      lz.add(()=>{el.querySelector('.tk-tip').hidden=!todo.length;dh.hidden=false});
+      done.sort(ord).reverse().forEach(([t,day,d])=>lz.add(()=>ul.append(rowFor(t,day,d))));
+      lz.run();
     };
     form.onsubmit=async e=>{e.preventDefault();
       const rule=rp.get(),rv=remGet(rs);let dv=due.value||null;

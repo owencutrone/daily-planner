@@ -47,7 +47,20 @@
   // overflow and leave the title cut to "Workou…".
   const r=document.createRange();
   const wide=s=>{r.selectNodeContents(h);return r.getBoundingClientRect().width+s*0.32>h.clientWidth};
-  const fit=()=>{let s=46;h.style.fontSize=s+'px';if(!h.clientWidth)return;while((wide(s)||h.scrollWidth>h.clientWidth)&&s>22){s-=2;h.style.fontSize=s+'px'}};
+  // Each measurement forces a layout of the whole page, which is slow on a long list, so guess the size from
+  // one measurement (text width grows with font size), check once, and remember the answer per title.
+  const done=new Map();
+  const fit=()=>{
+    const key=h.textContent+'|'+h.clientWidth,known=done.get(key);
+    if(known){h.style.fontSize=known+'px';return}
+    let s=46;h.style.fontSize=s+'px';if(!h.clientWidth)return;
+    if(wide(s)||h.scrollWidth>h.clientWidth){
+      r.selectNodeContents(h);const w=r.getBoundingClientRect().width+s*0.32;
+      s=Math.max(22,Math.min(44,Math.floor(46*h.clientWidth/w/2)*2));h.style.fontSize=s+'px';
+      while((wide(s)||h.scrollWidth>h.clientWidth)&&s>22){s-=2;h.style.fontSize=s+'px'}
+    }
+    done.set(h.textContent+'|'+h.clientWidth,s);
+  };
   new MutationObserver(fit).observe(h,{childList:true,characterData:true,subtree:true});
   // the search button is added to the header after this runs, which narrows the title: refit on any size change
   let w=0;if(window.ResizeObserver)new ResizeObserver(()=>{if(h.clientWidth!==w){w=h.clientWidth;fit()}}).observe(h);

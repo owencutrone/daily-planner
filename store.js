@@ -18,6 +18,7 @@ window.Store=(()=>{
   const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
   const S={
     SCHEMA,MIGRATIONS,lastError:null,
+    rev:0,   // goes up on every save, so screens can tell when cached work is stale
     // Safe read: unreadable JSON never throws. The bad text is copied to plannerbak.corrupt.<name>
     // (first copy kept) and the fallback is returned.
     get(name,fallback){
@@ -34,6 +35,7 @@ window.Store=(()=>{
     set(name,val){
       let text;try{text=JSON.stringify(val)}catch(e){S.lastError='Could not save '+name;return false}
       if(text===undefined){S.lastError='Could not save '+name;return false}
+      S.rev++;
       if(!put(P+name+'.v1')(text)){S.lastError='Your phone had no room to save '+name+'. Save a backup file.';return false}
       S.persist();return true;
     },
@@ -58,7 +60,7 @@ window.Store=(()=>{
       if(!data||typeof data!=='object')throw new Error('bad data');
       const e=Object.entries(data).filter(([k])=>k.startsWith(P));
       if(e.some(([,v])=>typeof v!=='string'))throw new Error('bad values');
-      S.snapshot('pre-restore');
+      S.snapshot('pre-restore');S.rev++;
       dataKeys().forEach(del);
       e.forEach(([k,v])=>put(k)(v));
       put(META+'schema')(String(Number.isInteger(schema)&&schema>=0?schema:0));
@@ -135,15 +137,51 @@ window.Store=(()=>{
 window.Planner={
   features:[],
   register(f){this.features.push(f)},
-  fmt(d){return d?new Date(d).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''}
-,
+  // Cached Intl formatters: toLocaleString() builds a new formatter on every call, which made long lists
+  // (500+ items) slow to draw. Planner.df(opts).format(date) gives the same text much faster.
+  _df:new Map(),
+  df(o){const k=JSON.stringify(o);let f=this._df.get(k);if(!f){f=new Intl.DateTimeFormat([],o);this._df.set(k,f)}return f},
+  // 'Tue, Dec 22' style date for a 'YYYY-MM-DD' key (cached per day)
+  _dl:new Map(),
+  dayLabel(k){let s=this._dl.get(k);if(s===undefined){s=this.df({weekday:'short',month:'short',day:'numeric'}).format(this.parseDay(k));this._dl.set(k,s)}return s},
+  fmt(d){return d?this.df({weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(d)):''},
+  // Draw a long list a piece at a time. Rows near the screen are drawn now; the rest are drawn as you scroll
+  // toward them, so a tab with 700 tasks opens as fast as one with 20.
+  //   const L=Planner.lazy(el)   call before clearing el (keeps the scroll spot when redrawing)
+  //   L.add(()=>{...append one row...})  in page order;  L.run() when done adding.
+  lazy(root,{ahead=1500,batch=40}={}){
+    if(root._lazy)root._lazy.stop();
+    const h=root.offsetHeight;if(h)root.style.minHeight=h+'px';   // no jump while the list is rebuilt
+    const q=[],sent=document.createElement('div');let i=0,io=null;
+    sent.className='lz-s';sent.setAttribute('aria-hidden','true');
+    const step=()=>{const end=Math.min(q.length,i+batch);while(i<end)q[i++]();root.append(sent)};
+    const near=()=>sent.getBoundingClientRect().top<innerHeight+ahead;
+    const fill=()=>{do step();while(i<q.length&&near());if(i>=q.length)L.stop()};
+    const L={
+      add(f){q.push(f)},
+      get left(){return q.length-i},
+      flush(){while(i<q.length)q[i++]();L.stop()},
+      stop(){if(io)io.disconnect();io=null;sent.remove();if(root._lazy===L)root._lazy=null},
+      run(){
+        root._lazy=L;
+        try{fill()}finally{root.style.minHeight=''}
+        if(!q.length||i>=q.length)return L;
+        if(!window.IntersectionObserver){L.flush();return L}
+        io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting))fill()},{rootMargin:'0px 0px '+ahead+'px 0px'});
+        io.observe(sent);return L;
+      }
+    };
+    return L;
+  },
+
   pad:n=>String(n).padStart(2,'0'),
   // local-time day key, e.g. '2026-12-18' (always the device's own time zone)
   dayKey(d){return d.getFullYear()+'-'+this.pad(d.getMonth()+1)+'-'+this.pad(d.getDate())},
   parseDay(k){const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)},
   addDays(k,n){const d=this.parseDay(k);d.setDate(d.getDate()+n);return this.dayKey(d)},
   daysBetween(a,b){return Math.round((this.parseDay(b)-this.parseDay(a))/864e5)},
-  clock(t){if(!t)return '';const [h,m]=t.split(':').map(Number);return new Date(2000,0,1,h,m).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})},
+  _ck:new Map(),
+  clock(t){if(!t)return '';let s=this._ck.get(t);if(s===undefined){const [h,m]=t.split(':').map(Number);s=this.df({hour:'numeric',minute:'2-digit'}).format(new Date(2000,0,1,h,m));this._ck.set(t,s)}return s},
   // Every open (not done) task, event and assignment in one shape:
   // {kind:'task'|'event'|'assignment', id, title, sub, day:'YYYY-MM-DD', time:'HH:MM'|null, color?, pri?}
   // color is the class color for assignments and class-linked tasks; pri is 'high'|'low' when set.

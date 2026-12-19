@@ -15,6 +15,7 @@ function show(id){
   const f=Planner.features.find(f=>f.id===id)||Planner.features[0];
   [...menu.children].forEach(b=>b.classList.toggle('on',b.dataset.id===f.id));
   ttl.textContent=f.label;
+  if(view._lazy)view._lazy.stop();
   view.innerHTML='';f.render(view);window.Backup&&Backup.nudge(view);location.hash=f.id;scrollTo(0,0);
 }
 Planner.features.forEach(f=>{
