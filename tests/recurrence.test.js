@@ -137,4 +137,20 @@ t('Planner.items expands repeats, completes one day only, overdue shows latest m
   P.moveToToday(it.find(i=>i.id===5&&i.day<today));
   assert(S.get('tasks',[]).some(x=>x.title==='Pills'&&!x.repeat&&x.due.startsWith(today)));
 });
+t('ICS export uses RRULE, EXDATE, and expands month-end rules',()=>{
+  const w=boot();w.File=function(){};vm.runInContext(fs.readFileSync(__dirname+'/../ics.js','utf8'),w);
+  const S=w.Store,P=w.Planner,today=P.dayKey(new Date());
+  S.set('events',[{id:1,title:'Standup',date:'2026-12-21',start:'09:00',end:'09:15',repeat:{freq:'weekly',days:[1,3,5],until:'2027-03-01',skip:['2026-12-23']}},
+    {id:2,title:'Rent',date:'2026-01-31',repeat:{freq:'monthly'}},{id:3,title:'Mom',date:'1970-06-15',repeat:{freq:'yearly'}}]);
+  S.set('tasks',[{id:4,title:'Pills',due:'2026-12-21T08:00',done:false,doneDays:['2026-12-22'],repeat:{freq:'daily'}}]);
+  const txt=w.ICS.build().text.replace(/\r\n /g,'');
+  assert(txt.includes('RRULE:FREQ=WEEKLY;WKST=SU;BYDAY=MO,WE,FR;UNTIL=20270301T235959'));
+  assert(txt.includes('EXDATE:20261223T090000'));
+  assert(txt.includes('DTSTART:20261221T090000'));
+  assert(txt.includes('RRULE:FREQ=YEARLY'));
+  assert(txt.includes('UID:ev-2-'),'month-end series expanded');
+  assert(!txt.includes('UID:ev-2@'));
+  assert(txt.includes('EXDATE:20261222T080000')&&txt.includes('RRULE:FREQ=DAILY'));
+  assert.equal(w.ICS.build().count,4);
+});
 console.log(n+' recurrence checks passed ('+process.env.RZ+')');

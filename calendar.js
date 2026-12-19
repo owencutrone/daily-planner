@@ -9,10 +9,15 @@ const feat=id=>Planner.features.find(f=>f.id===id);
 const due=id=>{const f=feat(id);try{return f&&f.dueItems?f.dueItems():[]}catch(e){return []}};
 const KIND={Event:'e',Task:'t',Assignment:'a','Workout plan':'w'};
 // One pass over all data -> {'YYYY-MM-DD':[items]}; much faster than asking per day (Year view has 365 days).
-function buildIndex(){
+function buildIndex(cur){
   const m={},add=(k,o)=>(m[k]=m[k]||[]).push(o);
-  Store.get('events',[]).forEach(e=>e.date&&add(e.date,{t:e.title,s:e.start?time(e.date+'T'+e.start):'All day',kind:'Event',o:e.start||''}));
-  due('tasks').forEach(t=>add(t.due.slice(0,10),{t:t.title,s:time(t.due),kind:'Task',o:t.due.slice(11)}));
+  // Events and tasks (repeats expanded) for the year shown, plus a year either side so week views at year ends work.
+  const y=cur.getFullYear(),occ=Planner.occurrences(`${y-1}-01-01`,`${y+1}-12-31`);
+  occ.forEach(o=>{
+    if(o.done)return;const t=o.title+(o.rep?' 🔁':'');
+    if(o.kind==='event')add(o.day,{t,s:o.time?time(o.day+'T'+o.time):'All day',kind:'Event',o:o.time||''});
+    else add(o.day,{t,s:o.time?time(o.day+'T'+o.time):'Due',kind:'Task',o:o.time||'23:59'});
+  });
   due('classes').forEach(a=>add(a.due.slice(0,10),{t:a.title,s:'Due',kind:'Assignment',o:'99'}));
   due('workouts').forEach(w=>add(w.due.slice(0,10),{t:w.title.replace(/^Workout: /,''),s:'Planned',kind:'Workout plan',o:'08'}));
   Object.values(m).forEach(a=>a.sort((x,y)=>x.o<y.o?-1:1));
@@ -121,7 +126,7 @@ Planner.register({
       body.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>setMode(b.dataset.o));
     }
     function draw(){
-      idx=buildIndex();
+      idx=buildIndex(cur);
       const set=new Set(days()),todayK=key(new Date());
       el.querySelectorAll('.cal-seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===mode));
       q('.cal-jump').value=key(cur);
