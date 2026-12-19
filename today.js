@@ -16,26 +16,26 @@ Planner.register({
       const next=all.filter(i=>i.day>todayK&&i.day<=soonK).sort((a,b)=>a.day<b.day?-1:order(a,b));
       const st=setup(),anchor=st.anchor?`<div class="td-anchor">After I ${esc(st.anchor)}, I open my planner.</div>`:'';
       el.innerHTML=`<div class="td-date"><b>${now.toLocaleDateString([],{weekday:'long'})}</b><span>${now.toLocaleDateString([],{month:'long',day:'numeric',year:'numeric'})}</span>${anchor}</div>
-        <div class="td-setup"></div><div class="td-wk"></div>
+        <div class="td-pri"></div><div class="td-setup"></div>${window.Classes?Classes.strip():''}<div class="td-wk"></div>
         <form class="td-add"><input class="grow" placeholder="Add something for today" required><button>Add</button></form>
         ${over.length?`<h2>Overdue</h2><ul class="td-over">${over.map(row).join('')}</ul>`:''}
         <h2>Today</h2>${today.length?`<ul>${today.map(row).join('')}</ul>`:`<p class="td-none">${over.length?'Nothing else today.':'You\u2019re all clear today. 🎉'}</p>`}
         ${next.length?`<h2>Next 3 days</h2><ul>${next.map(row).join('')}</ul>`:''}`;
-      const ref=new Map();[...over,...today,...next].forEach(i=>ref.set(i.kind+i.id,i));
+      const ref=new Map();[...over,...today,...next].forEach(i=>ref.set(i.kind+i.id+'@'+i.day,i));
       el.querySelectorAll('[data-done]').forEach(b=>b.onclick=()=>{P.complete(ref.get(b.dataset.done));draw();window.Reminders&&Reminders.check()});
       el.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>{P.moveToToday(ref.get(b.dataset.move));draw();window.Reminders&&Reminders.check()});
       el.querySelector('.td-add').onsubmit=e=>{e.preventDefault();
         const inp=e.target.querySelector('input'),t=Store.get('tasks',[]);
         t.push({id:Date.now(),title:inp.value.trim(),due:todayK+'T23:59',done:false});Store.set('tasks',t);draw();window.Reminders&&Reminders.check()};
-      drawSetup();drawWorkout();
+      drawSetup();drawWorkout();window.Review&&Review.mount(el.querySelector('.td-pri'));
     };
     function row(i){
       const over=i.day<todayK;
       const when=over?'Overdue since '+P.parseDay(i.day).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})
         :(i.day>todayK?P.parseDay(i.day).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})+(i.time?' · '+P.clock(i.time):''):i.time?P.clock(i.time):i.kind==='event'?'All day':'Due today');
-      const k=i.kind+i.id,doable=i.kind!=='event';
+      const k=i.kind+i.id+'@'+i.day,doable=i.kind!=='event';
       return `<li class="${over?'over':''}">${doable?`<input type="checkbox" data-done="${k}" aria-label="Mark done">`:'<span class="td-ev">🎉</span>'}
-        <div class="t">${esc(i.title)}<div class="d">${esc(when)}${i.sub?' · '+esc(i.sub):''}</div></div>
+        <div class="t">${i.rep?'🔁 ':''}${esc(i.title)}<div class="d">${esc(when)}${i.sub?' · '+esc(i.sub):''}</div></div>
         ${over?`<button class="td-mv" data-move="${k}">Move to today</button>`:''}</li>`;
     }
     function drawWorkout(){
