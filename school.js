@@ -83,7 +83,7 @@ API.doneToast=(title,undo)=>{
 // A color swatch row; onPick(color).
 API.swatches=(cur,onPick)=>{
   css();const d=document.createElement('div');d.className='sc-sw';
-  PALETTE.forEach(c=>{const b=document.createElement('button');b.type='button';b.style.background=c;b.setAttribute('aria-label','Color '+c);
+  PALETTE.forEach(c=>{const b=document.createElement('button');b.type='button';b.style.background=c;b.setAttribute('aria-label',({'#c6ff3d':'Lime','#3dd6ff':'Sky blue','#ff5a3c':'Red','#b78cff':'Purple','#ffb23d':'Orange','#3dffa8':'Mint','#ff6fb5':'Pink','#5b8cff':'Blue','#ffe14d':'Yellow','#9a9589':'Gray'}[c]||'Color')+' color');b.title=b.getAttribute('aria-label');
     if(String(cur).toLowerCase()===c)b.className='on';b.onclick=()=>onPick(c);d.append(b)});
   return d;
 };
@@ -102,8 +102,8 @@ h2 .sc-n{color:var(--mute);letter-spacing:.08em}
 #sc-toast{position:fixed;z-index:70;left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 16px);display:flex;align-items:center;gap:12px;background:var(--text);color:var(--bg);border-radius:14px;padding:8px 8px 8px 16px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.6);animation:vin .2s both}
 #sc-toast[hidden]{display:none}#sc-toast span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #sc-toast button{background:var(--bg);color:var(--ac);padding:10px 16px;min-height:44px}
-.sc-sw{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 12px}
-#view .sc-sw button{width:36px;height:36px;min-height:36px;min-width:36px;padding:0;border-radius:50%;border:3px solid transparent}
+.sc-sw{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+#view .sc-sw button{width:44px;height:44px;min-height:44px;min-width:44px;padding:0;border-radius:50%;border:3px solid transparent}
 #view .sc-sw button.on{border-color:var(--text);box-shadow:0 0 0 2px var(--bg) inset}
 .sc-gh{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin:16px 0 8px}.sc-gh span{margin-left:6px;opacity:.7}.sc-gh.over{color:var(--bad)}
 .sc-none{color:var(--mute);font-size:15px;font-weight:600;padding:6px 0 10px;margin:0}

@@ -28,6 +28,8 @@ btn.onclick=()=>setMenu(menu.hidden);
 scrim.onclick=()=>setMenu(false);
 addEventListener('keydown',e=>{if(e.key==='Escape')setMenu(false)});
 show(location.hash.slice(1));
+// Links like <a href="#backup"> (and the Back button) switch tabs too.
+addEventListener('hashchange',()=>{const id=location.hash.slice(1),on=menu.querySelector('.on');if(id&&(!on||on.dataset.id!==id)&&Planner.features.some(f=>f.id===id)){setMenu(false);show(id)}});
 // Keyboard: keep the focused field visible instead of hiding under the iPhone keyboard
 addEventListener('focusin',e=>{if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))setTimeout(()=>e.target.scrollIntoView({block:'center',behavior:'smooth'}),350)});
 // Ask Safari not to evict saved data

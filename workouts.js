@@ -62,7 +62,7 @@ function css(){
 .wo-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.wo-chips button{padding:10px 14px;border-radius:20px;background:none!important;color:var(--text,#222)!important;border:1.5px solid var(--line,#ccd);box-shadow:none;font-size:15px}
 .wo-chips button.on{border-color:var(--ac,#2563eb);color:var(--ac,#2563eb)!important;background:var(--line,#eef)!important;font-weight:700}
 .wo-hit input{width:100%;box-sizing:border-box}
-.wo-gb{padding:4px 12px;font-size:16px}.wo-link{width:100%;margin-top:6px;padding:14px;font-size:17px;font-weight:700}
+.wo-gb{min-width:44px;min-height:44px;padding:0 12px;font-size:20px;vertical-align:middle}.wo-link{width:100%;margin-top:6px;padding:14px;font-size:17px;font-weight:700}
 .wo-rc{text-align:center;margin:6px 0 16px}.wo-rc h2{font-size:30px;margin:6px 0;color:var(--ac,#2563eb);text-shadow:0 0 18px var(--ac,transparent);text-transform:none}
 .wo-big{font-size:64px;font-weight:900;line-height:1;background:linear-gradient(135deg,var(--ac,#2563eb),var(--ac2,#7c3aed));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 14px var(--ac,transparent))}
 .wo-bars{display:flex;align-items:flex-end;gap:5px;height:150px;margin:8px 0 4px}.wo-bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}

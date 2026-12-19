@@ -4,6 +4,8 @@
   const fix=()=>{
     view.querySelectorAll('input[type=checkbox]:not([aria-label])').forEach(c=>{
       const t=c.closest('li,label');const n=t&&t.querySelector('.t');c.setAttribute('aria-label',n?'Done: '+n.textContent:'Toggle')});
+    // a title of only spaces would save an empty item: required text fields need at least one real character
+    view.querySelectorAll('input[required]:not([pattern]):not([type=date]):not([type=time]):not([type=datetime-local])').forEach(i=>{i.pattern='.*\\S.*';if(!i.title)i.title='Type a name first'});
     view.querySelectorAll('button.x:not([aria-label])').forEach(b=>b.setAttribute('aria-label','Delete'));
     view.querySelectorAll('input:not([aria-label]):not([type=checkbox])').forEach(i=>{
       if(!i.labels||!i.labels.length)i.setAttribute('aria-label',i.placeholder||i.type)});
@@ -22,7 +24,7 @@
       let t=i.getAttribute('title')||'';
       const ty=i.type;
       if(!t){
-        if(ty==='datetime-local')t='Due';
+        if(ty==='datetime-local')t='Due (optional)';
         else if(ty==='date')t=f.closest('.cl-af,.af')||/assignment/i.test(f.className)?'Due date':'Date';
         else if(ty==='time'){const ts=[...f.querySelectorAll('input[type=time]')];t=ts.length>1?(ts.indexOf(i)?'End':'Start'):'Time'}
         else if(i.tagName==='SELECT')t=i.name==='c'?'Color':i.closest('.ev-rp,.tk-rp')?'Repeat':'';
@@ -41,7 +43,13 @@
 // Big header title: shrink the text until it fits next to the buttons instead of cutting it off.
 (()=>{
   const h=document.getElementById('ttl');if(!h)return;
-  const fit=()=>{let s=46;h.style.fontSize=s+'px';while(h.scrollWidth>h.clientWidth+1&&s>22){s-=2;h.style.fontSize=s+'px'}};
+  // Measure the text itself (plus the accent dot drawn by ::after): scrollWidth can round away a sub-pixel
+  // overflow and leave the title cut to "Workou…".
+  const r=document.createRange();
+  const wide=s=>{r.selectNodeContents(h);return r.getBoundingClientRect().width+s*0.32>h.clientWidth};
+  const fit=()=>{let s=46;h.style.fontSize=s+'px';if(!h.clientWidth)return;while((wide(s)||h.scrollWidth>h.clientWidth)&&s>22){s-=2;h.style.fontSize=s+'px'}};
   new MutationObserver(fit).observe(h,{childList:true,characterData:true,subtree:true});
+  // the search button is added to the header after this runs, which narrows the title: refit on any size change
+  let w=0;if(window.ResizeObserver)new ResizeObserver(()=>{if(h.clientWidth!==w){w=h.clientWidth;fit()}}).observe(h);
   addEventListener('resize',fit);fit();
 })();

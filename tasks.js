@@ -34,7 +34,7 @@ Planner.register({
     el.innerHTML=`<form class="tk-f"><input class="grow" placeholder="Add a task" required><input type="datetime-local">
       ${classes.length?`<select name="cls" aria-label="Class"><option value="">No class</option>${classes.map(c=>`<option value="${c.id}">${String(c.name).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))}</option>`).join('')}</select>`:''}
       ${S.priSelect('pri','')}<div class="grow tk-rp"></div>${remSel()}<button>Add</button><button type="button" class="tk-c" hidden>Cancel</button></form>
-      <h2>To do</h2><div class="tk-chips"></div><div class="tk-groups"></div><h2>Done</h2><ul class="done"></ul>`;
+      <h2>To do</h2><div class="tk-chips"></div><div class="tk-groups"></div><p class="d tk-tip" hidden>Tap a task to change it. Tick the box when it’s done.</p><h2>Done</h2><ul class="done"></ul>`;
     const form=el.querySelector('.tk-f'),[title,due]=form.querySelectorAll('input'),cancel=el.querySelector('.tk-c');
     const clsSel=form.querySelector('[name=cls]'),priSel=form.querySelector('[name=pri]');
     const rp=R().picker(el.querySelector('.tk-rp'),()=>due.value.slice(0,10)),rs=el.querySelector('.rem-s');
@@ -93,6 +93,7 @@ Planner.register({
       });
       const ul=el.querySelector('.done');ul.innerHTML='';
       done.sort(ord).reverse().forEach(([t,day,d])=>ul.append(rowFor(t,day,d)));
+      el.querySelector('.tk-tip').hidden=!todo.length;
     };
     form.onsubmit=async e=>{e.preventDefault();
       const rule=rp.get(),rv=remGet(rs);let dv=due.value||null;
@@ -103,6 +104,7 @@ Planner.register({
       else if(!editing.t.repeat){Object.assign(editing.t,v);extra(editing.t);if(rule)editing.t.repeat=rule;else delete editing.t.repeat}
       else{
         const scope=await R().choose('Change “'+editing.t.title+'”');if(!scope)return;
+        if(!dv)dv=editing.day+editing.t.due.slice(10);   // date cleared while editing a repeat: keep its day
         const time=dv.slice(10);
         R().apply({list:tasks,item:editing.t,occDay:editing.day,newDay:dv.slice(0,10),scope,rule,startOf:dayOf,
           setStart:(t,d)=>{t.due=d+t.due.slice(10)},patch:t=>{t.title=v.title;t.due=dayOf(t)+time;extra(t)},

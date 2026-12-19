@@ -20,7 +20,7 @@ async function saveFile(){
 // Small reminder shown above any tab when the last backup is over 30 days old.
 window.Backup={nudge(view){
   if(!Store.backupDue())return;
-  const d=document.createElement('div');d.className='d';d.style.cssText='margin:8px 0;padding:10px;border:1px solid #b8860b;border-radius:10px';
+  const d=document.createElement('div');d.className='d bk-nudge';d.style.cssText='margin:8px 0;padding:10px;border:1px solid #b8860b;border-radius:10px';
   d.innerHTML='It has been over 30 days since you saved a backup file. <a href="#backup">Save one now</a> · <a href="#" class="bs">Remind me next week</a>';
   d.querySelector('.bs').onclick=e=>{e.preventDefault();Store.snooze(7);d.remove()};
   view.prepend(d);

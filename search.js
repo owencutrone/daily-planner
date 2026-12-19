@@ -117,7 +117,7 @@ const RK='searchrecent';
 const css=document.createElement('style');
 css.textContent=`#sbtn{flex:none;width:46px;height:42px;padding:0;border-radius:14px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);color:inherit;-webkit-tap-highlight-color:transparent}
 #sbtn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.6;stroke-linecap:round}
-.sq{position:sticky;top:calc(env(safe-area-inset-top) + 66px);z-index:5;background:var(--bg,#f4f6fb);padding:4px 0 8px;margin:0 0 6px}
+.sq{position:sticky;top:calc(env(safe-area-inset-top) + 72px);z-index:5;background:var(--bg,#f4f6fb);padding:4px 0 8px;margin:0 0 6px}
 .sq input{width:100%;font-size:20px;font-weight:700;padding:16px 16px;border-radius:16px}
 .sf{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none}.sf::-webkit-scrollbar{display:none}
 .sf button{flex:none;background:var(--card,#fff);color:var(--text,#222);border:2px solid var(--line,#ccd);padding:8px 14px;border-radius:99px;font-size:15px;font-weight:700;min-height:40px}
