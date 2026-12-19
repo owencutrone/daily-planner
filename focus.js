@@ -115,7 +115,7 @@ const css=()=>{
 .fo-wk{display:flex;gap:6px;align-items:flex-end;height:110px;margin-top:14px}
 .fo-wk div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;font-size:11px;color:var(--mute);font-weight:700}
 .fo-wk i{display:block;width:100%;border-radius:6px 6px 3px 3px;background:var(--ac);min-height:3px}
-.fo-wk .fu i{background:var(--line)}.fo-wk .td{color:var(--text)}
+.fo-wk .fu i,.fo-wk .z i{background:var(--line)}.fo-wk .td{color:var(--text)}
 .fo-hist li{padding:12px 14px}.fo-hist .t{font-size:16px}`;
   document.head.append(e);
 };
@@ -196,7 +196,7 @@ P.register({id:'focus',label:'Focus',render(el){
     q('.fo-sum').innerHTML=`<div class="fo-stats"><div><b>${short(tm)}</b><span>Today · goal ${mins(s.goal)}</span></div><div><b>${short(tot)}</b><span>This week</span></div><div><b>${st}</b><span>Day streak</span></div></div>
       <div class="fo-bar"><i style="width:${Math.min(100,tm/s.goal*100)}%"></i></div>
       <p class="d" style="margin:0">${tm>=s.goal?'🎯 Goal reached today. Great work.':tm?mins(s.goal-tm)+' to go for today’s goal.':'No focus time yet today. One '+s.len+' minute session is a great start.'}</p>
-      <div class="fo-wk" aria-label="Minutes each day this week">${wk.map(d=>`<div class="${d.future?'fu':''}${d.today?' td':''}"><span>${d.min||''}</span><i style="height:${d.min?Math.max(4,d.min/max*80):3}px"></i>${'MTWTFSS'[(P.parseDay(d.day).getDay()+6)%7]}</div>`).join('')}</div>`;
+      <div class="fo-wk" aria-label="Minutes each day this week">${wk.map(d=>`<div class="${d.future?'fu':d.min?'':'z'}${d.today?' td':''}"><span>${d.min||''}</span><i style="height:${d.min?Math.max(4,d.min/max*80):3}px"></i>${'MTWTFSS'[(P.parseDay(d.day).getDay()+6)%7]}</div>`).join('')}</div>`;
     const h=q('.fo-hist'),l=s.sessions.slice(-8).reverse();
     h.innerHTML=l.length?'':'<p class="d">Your finished sessions show up here.</p>';
     l.forEach(x=>{const li=document.createElement('li'),t=document.createElement('div');t.className='t';t.textContent=(x.label||'Focus')+' · '+mins(x.min);
