@@ -147,10 +147,12 @@ window.Planner={
   // Every open (not done) task, event and assignment in one shape:
   // {kind:'task'|'event'|'assignment', id, title, sub, day:'YYYY-MM-DD', time:'HH:MM'|null}
   // time is null for all-day events, date-only assignments and tasks saved without a time (23:59).
+  // rem (tasks/events only, optional): per-item reminder. 'off' = no reminder, a number = minutes before
+  // (before the default time for items with no time). Missing = use the Reminders settings.
   items(){
     const out=[];
-    Store.get('tasks',[]).forEach(t=>{if(!t.done&&t.due)out.push({kind:'task',id:t.id,title:t.title,sub:'',day:t.due.slice(0,10),time:(t.due.slice(11,16)||'23:59')==='23:59'?null:t.due.slice(11,16)})});
-    Store.get('events',[]).forEach(e=>{if(e.date)out.push({kind:'event',id:e.id,title:e.title,sub:e.notes||'',day:e.date,time:e.start||null})});
+    Store.get('tasks',[]).forEach(t=>{if(!t.done&&t.due)out.push({kind:'task',id:t.id,title:t.title,sub:'',day:t.due.slice(0,10),time:(t.due.slice(11,16)||'23:59')==='23:59'?null:t.due.slice(11,16),...(t.rem!=null?{rem:t.rem}:{})})});
+    Store.get('events',[]).forEach(e=>{if(e.date)out.push({kind:'event',id:e.id,title:e.title,sub:e.notes||'',day:e.date,time:e.start||null,...(e.rem!=null?{rem:e.rem}:{})})});
     Store.get('classes',[]).forEach(c=>(c.assignments||[]).forEach(a=>{if(!a.done&&a.due)out.push({kind:'assignment',id:a.id,title:a.title,sub:c.name,day:a.due,time:null})}));
     return out;
   },

@@ -3,6 +3,9 @@
 // day is recorded in `doneDays`, so ticking one day never touches the others.
 (()=>{
 const R=()=>window.Recurrence;
+const remSel=()=>`<label class="fld grow rem-pick"><span>Reminder</span><select class="rem-s">${(window.Reminders?Reminders.ITEM_REM:[['','Use my usual reminders']]).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label>`;
+const remGet=sel=>sel.value===''?null:sel.value==='off'?'off':+sel.value;
+const remPut=(o,v)=>{if(v==null)delete o.rem;else o.rem=v};
 const dayOf=t=>t.due.slice(0,10);
 // The occurrence of a repeating task to show in the list: the latest missed one (last 14 days), else the next one.
 function current(t,today){
@@ -26,13 +29,13 @@ Planner.register({
   render(el){
     let tasks=Store.get('tasks',[]),editing=null;
     const save=()=>Store.set('tasks',tasks);
-    el.innerHTML=`<form class="tk-f"><input class="grow" placeholder="Add a task" required><input type="datetime-local"><div class="grow tk-rp"></div><button>Add</button><button type="button" class="tk-c" hidden>Cancel</button></form>
+    el.innerHTML=`<form class="tk-f"><input class="grow" placeholder="Add a task" required><input type="datetime-local"><div class="grow tk-rp"></div>${remSel()}<button>Add</button><button type="button" class="tk-c" hidden>Cancel</button></form>
       <h2>To do</h2><ul class="todo"></ul><h2>Done</h2><ul class="done"></ul>`;
     const form=el.querySelector('.tk-f'),[title,due]=form.querySelectorAll('input'),cancel=el.querySelector('.tk-c');
-    const rp=R().picker(el.querySelector('.tk-rp'),()=>due.value.slice(0,10));
+    const rp=R().picker(el.querySelector('.tk-rp'),()=>due.value.slice(0,10)),rs=el.querySelector('.rem-s');
     due.addEventListener('change',()=>rp.refresh());
-    const reset=()=>{editing=null;form.reset();rp.set(null);form.querySelector('button').textContent='Add';cancel.hidden=true};
-    const edit=(t,day)=>{editing={t,day};title.value=t.title;
+    const reset=()=>{editing=null;form.reset();rp.set(null);rs.value='';form.querySelector('button').textContent='Add';cancel.hidden=true};
+    const edit=(t,day)=>{editing={t,day};title.value=t.title;rs.value=t.rem==null?'':String(t.rem);
       due.value=day?day+(t.due?t.due.slice(10):'T23:59'):'';
       const r=R().norm(t.repeat);if(r)delete r.skip;rp.set(r);
       form.querySelector('button').textContent='Save';cancel.hidden=false;title.focus()};
@@ -47,7 +50,7 @@ Planner.register({
         else t.done=cb.checked;
         save();draw()};
       const box=document.createElement('div');box.className='t';box.textContent=(t.repeat?'🔁 ':'')+t.title;
-      const d=document.createElement('div');d.className='d';d.textContent=Planner.fmt(when)+(t.repeat?(when?' · ':'')+R().label(t.repeat,dayOf(t)):'');box.append(d);
+      const d=document.createElement('div');d.className='d';d.textContent=Planner.fmt(when)+(t.rem==='off'?' · 🔕':t.rem!=null?' · 🔔 '+(window.Reminders?Reminders.remLabel(t.rem):''):'')+(t.repeat?(when?' · ':'')+R().label(t.repeat,dayOf(t)):'');box.append(d);
       box.onclick=()=>edit(t,day);
       const x=document.createElement('button');x.className='x';x.textContent='✕';x.setAttribute('aria-label','Delete');
       x.onclick=async()=>{
@@ -73,17 +76,17 @@ Planner.register({
       }
     };
     form.onsubmit=async e=>{e.preventDefault();
-      const rule=rp.get();let dv=due.value||null;
+      const rule=rp.get(),rv=remGet(rs);let dv=due.value||null;
       if(rule&&!dv)dv=Planner.dayKey(new Date())+'T23:59';
       const v={title:title.value.trim(),due:dv};
-      if(!editing)tasks.push({id:R().newId(),...v,done:false,...(rule?{repeat:rule}:{})});
-      else if(!editing.t.repeat){Object.assign(editing.t,v);if(rule)editing.t.repeat=rule;else delete editing.t.repeat}
+      if(!editing){const n={id:R().newId(),...v,done:false,...(rule?{repeat:rule}:{})};remPut(n,rv);tasks.push(n)}
+      else if(!editing.t.repeat){Object.assign(editing.t,v);remPut(editing.t,rv);if(rule)editing.t.repeat=rule;else delete editing.t.repeat}
       else{
         const scope=await R().choose('Change “'+editing.t.title+'”');if(!scope)return;
         const time=dv.slice(10);
         R().apply({list:tasks,item:editing.t,occDay:editing.day,newDay:dv.slice(0,10),scope,rule,startOf:dayOf,
-          setStart:(t,d)=>{t.due=d+t.due.slice(10)},patch:t=>{t.title=v.title;t.due=dayOf(t)+time},
-          fresh:()=>({id:R().newId(),title:v.title,due:dv,done:false})});
+          setStart:(t,d)=>{t.due=d+t.due.slice(10)},patch:t=>{t.title=v.title;t.due=dayOf(t)+time;remPut(t,rv)},
+          fresh:()=>{const n={id:R().newId(),title:v.title,due:dv,done:false};remPut(n,rv);return n}});
       }
       save();reset();draw()};
     draw();

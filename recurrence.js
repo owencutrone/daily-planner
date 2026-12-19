@@ -170,11 +170,11 @@ function integrate(P){
     const out=[];
     Store.get('events',[]).forEach(e=>{if(!e.date)return;
       const days=e.repeat&&norm(e.repeat)?occurrences(e.repeat,e.date,from,to):(e.date>=from&&e.date<=to?[e.date]:[]);
-      days.forEach(day=>out.push({kind:'event',id:e.id,title:e.title,sub:e.notes||'',day,time:e.start||null,rep:!!e.repeat,done:false}))});
+      days.forEach(day=>out.push({kind:'event',id:e.id,title:e.title,sub:e.notes||'',day,time:e.start||null,rep:!!e.repeat,done:false,...(e.rem!=null?{rem:e.rem}:{})}))});
     Store.get('tasks',[]).forEach(t=>{if(!t.due)return;
       if(t.repeat&&norm(t.repeat)){const dd=t.doneDays||[];
-        occurrences(t.repeat,taskStart(t),from,to).forEach(day=>out.push({kind:'task',id:t.id,title:t.title,sub:'',day,time:taskTime(t),rep:true,done:dd.includes(day)}))}
-      else if(t.due.slice(0,10)>=from&&t.due.slice(0,10)<=to)out.push({kind:'task',id:t.id,title:t.title,sub:'',day:t.due.slice(0,10),time:taskTime(t),rep:false,done:!!t.done});
+        occurrences(t.repeat,taskStart(t),from,to).forEach(day=>out.push({kind:'task',id:t.id,title:t.title,sub:'',day,time:taskTime(t),rep:true,done:dd.includes(day),...(t.rem!=null?{rem:t.rem}:{})}))}
+      else if(t.due.slice(0,10)>=from&&t.due.slice(0,10)<=to)out.push({kind:'task',id:t.id,title:t.title,sub:'',day:t.due.slice(0,10),time:taskTime(t),rep:false,done:!!t.done,...(t.rem!=null?{rem:t.rem}:{})});
     });
     return out;
   };

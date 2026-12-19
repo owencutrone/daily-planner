@@ -90,4 +90,34 @@ t('quiet filter applies to the next-day 22:45 event lead? (21:45, not quiet) and
   const l=R.plan(s,now).filter(c=>c.tag.includes('lead'));
   assert(!R.quiet(s,l[0].at));assert(R.quiet(s,l[1].at)); // 22:10 ok, 22:45 quiet
 });
+t('per-item reminder: 30 min replaces the default 1 h lead; off silences the item; leadOn off still honours custom',()=>{
+  const now=at(2026,12,19,6),data={events:[{...ev(1,'2026-12-19','18:00'),rem:30},{...ev(2,'2026-12-19','18:00'),rem:'off'},ev(3,'2026-12-19','18:00')]};
+  const w=boot(data,now),R=w.Reminders,p=R.plan(R.load(),now);
+  const own=p.filter(c=>c.tag.includes('event1|'));assert.equal(own.length,1);assert.equal(hhmm(own[0].at),'17:30');assert(own[0].tag.includes('|own|'));
+  assert(!p.some(c=>c.tag.includes('event2|')));
+  assert.equal(hhmm(p.find(c=>c.tag.includes('event3|lead')).at),'17:00');
+  const w2=boot({...data,reminders:{leadOn:false}},now),p2=w2.Reminders.plan(w2.Reminders.load(),now);
+  assert(p2.some(c=>c.tag.includes('event1|own')));assert(!p2.some(c=>c.tag.includes('event3|')));
+  // digest still lists the silenced item (it is a summary, not a ping)
+  assert(/E2/.test(R.digest(R.load(),'2026-12-19').body));
+});
+t('per-item reminder: 1 day before reaches items beyond the 2-day window; untimed uses the default time; repeats carry it',()=>{
+  const now=at(2026,12,19,6),w=boot({tasks:[{id:7,title:'Rent',due:'2026-12-21T23:59',rem:2880}],
+    events:[{id:9,title:'Run',date:'2026-12-01',start:'07:30',repeat:{freq:'daily'},rem:0}]},now),R=w.Reminders,p=R.plan(R.load(),now);
+  const r=p.find(c=>c.tag.includes('task7|own'));assert(r);assert.equal(day(r.at),'2026-12-19');assert.equal(hhmm(r.at),'09:00');
+  assert.match(r.body,/in 2 days/);
+  const runs=p.filter(c=>c.tag.includes('event9|own'));assert(runs.length>=2);runs.forEach(c=>assert.equal(hhmm(c.at),'07:30'));
+  assert(!p.some(c=>c.tag.includes('event9|lead')));
+});
+t('per-item reminder: changing the choice gives a new tag, so the new time is not blocked by the old one',()=>{
+  const now=at(2026,12,19,6),a=boot({events:[{...ev(1,'2026-12-19','18:00'),rem:30}]},now),b=boot({events:[{...ev(1,'2026-12-19','18:00'),rem:15}]},now);
+  const ta=a.Reminders.plan(a.Reminders.load(),now).find(c=>c.item).tag,tb=b.Reminders.plan(b.Reminders.load(),now).find(c=>c.item).tag;
+  assert.notEqual(ta,tb);assert.equal(ta.slice(0,10),'2026-12-19');
+});
+t('check(): a "2 days before" ping due next to the morning summary is still sent, not folded into it',()=>{
+  const now=at(2026,12,19,9,5),w=boot({tasks:[{id:7,title:'Rent',due:'2026-12-21T23:59',rem:2880},{id:8,title:'Today thing',due:'2026-12-19T10:00'}]},now);
+  w.Reminders.check();const st=JSON.parse(w._m.get('planner.remstate.v1'));
+  assert(st.sent['2026-12-19|digest']);assert(Object.keys(st.sent).some(k=>k.includes('task7|own')));
+  assert.equal(st.count,2); // digest + Rent heads-up; the 9:00 lead for today's 10:00 task is folded into the digest
+});
 console.log(n+' passed');
