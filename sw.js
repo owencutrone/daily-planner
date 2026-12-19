@@ -1,9 +1,9 @@
 // Bump CACHE_VERSION whenever any file changes (one above the latest on main).
 // To add a file to the offline cache, add one line to SHELL below.
-const CACHE_VERSION=33,C='planner-v'+CACHE_VERSION;
+const CACHE_VERSION=34,C='planner-v'+CACHE_VERSION;
 const SHELL=[
   './','index.html','manifest.webmanifest',
-  'editorial.css','polish.css',
+  'editorial.css','polish.css','layout.css',
   'store.js','recurrence.js','today.js','calendar.js','tasks.js','events.js','import.js','workouts.js','classes.js','review.js','search.js','quickadd.js',
   'reminders.js','push.js','league.js','ics.js','settings.js','app.js','polish.js',
   'icon-180.png','icon-192.png','icon-512.png'
