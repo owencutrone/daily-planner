@@ -46,14 +46,17 @@ function digest(s,todayK){
   const n=today.length+over.length;
   return {title:n?'Today: '+n+' thing'+(n===1?'':'s'):'Good morning',body:lines.join('\n')};
 }
+// Only sends when something is still open today (or overdue) and names it; silent when all done.
+// The workout question still goes out on its own when nothing else is open.
 function evening(s,todayK){
-  const {over,today}=summary(s,todayK),open=[...over,...today.filter(i=>i.kind!=='event')],lines=[];
-  if(open.length)lines.push('Still open: '+lst(open.slice(0,3).map(i=>i.title))+(open.length>3?' +'+(open.length-3)+' more':'')+'. Tick off what you finished.');
-  if(s.workoutOn&&window.Workout&&!Workout.state().answered)lines.push('💪 Did you work out today?');
+  const {over,today}=summary(s,todayK),open=[...over,...today.filter(i=>i.kind!=='event')];
+  const gym=s.workoutOn&&window.Workout&&!Workout.state().answered;
+  if(!open.length)return gym?{title:'Workout check-in',body:'💪 Did you work out today?'}:null;
+  const lines=[lst(open.slice(0,3).map(i=>i.title))+(open.length>3?' +'+(open.length-3)+' more':'')];
+  if(gym)lines.push('💪 Did you work out today?');
   const tm=P.items().filter(i=>i.day===P.addDays(todayK,1)).sort((a,b)=>(a.time||'')<(b.time||'')?-1:1);
   if(tm.length)lines.push('Tomorrow: '+lst(tm.slice(0,2).map(label))+(tm.length>2?' +'+(tm.length-2)+' more':''));
-  if(!lines.length)return null;
-  return {title:'Evening check-in',body:lines.join('\n')};
+  return {title:open.length+' thing'+(open.length===1?'':'s')+' left',body:lines.join('\n')};
 }
 
 // Choices for the per-item reminder picker (Tasks and Events). '' = follow the Reminders settings.
@@ -222,7 +225,7 @@ P.register({
       <div class="ccard rm-card"><div class="chead">What you get automatically</div>
         <p class="d">Turn off anything you don’t want. Changes save right away.</p>
         ${tog('digestOn','Morning summary','One notification with today’s plan and anything overdue.')}${tim('digestTime','Send it at','rm-sub sub-digestOn')}
-        ${tog('eveningOn','Evening check-in','What’s still open today and what’s on tomorrow.')}${tim('eveningTime','Send it at','rm-sub sub-eveningOn')}
+        ${tog('eveningOn','Evening check-in','Only if something’s still open today: what’s left. Silent when you’re done.')}${tim('eveningTime','Send it at','rm-sub sub-eveningOn')}
         ${tog('leadOn','Heads-up before things with a time','For events and tasks that have a start or due time.')}
         <label class="rm-r rm-sub sub-leadOn"><span>How long before</span><select data-k="leadMin">${LEADS.map(([m,l])=>`<option value="${m}">${l}</option>`).join('')}</select></label>
         ${tog('assignOn','Homework nudges','7 PM the night before it’s due, and 3 PM on the day if it isn’t done.')}
