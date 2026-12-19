@@ -7,6 +7,7 @@
 (function(root){
 const PALETTE=['#c6ff3d','#3dd6ff','#ff5a3c','#b78cff','#ffb23d','#3dffa8','#ff6fb5','#5b8cff','#ffe14d','#9a9589'];
 const PRI={high:0,normal:1,low:2};
+const COLL=new Intl.Collator();   // same order as localeCompare, much faster when sorting long lists
 const priOf=x=>x&&x.pri==='high'?'high':x&&x.pri==='low'?'low':'normal';
 const pad=n=>String(n).padStart(2,'0');
 const key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -29,7 +30,7 @@ function compare(a,b,group){
   if(group==='today'||group==='tomorrow'||group==='over'||group==='none'){if(pa!==pb)return pa-pb}
   if(da!==db)return da<db?-1:1;
   if(pa!==pb)return pa-pb;
-  return String(a.title||'').localeCompare(String(b.title||''));
+  return COLL.compare(String(a.title||''),String(b.title||''));
 }
 // rows: [{day:'YYYY-MM-DD'|null,time?:'HH:MM',title,item}] -> [{id,label,rows}] (empty groups left out)
 function group(rows,todayK){

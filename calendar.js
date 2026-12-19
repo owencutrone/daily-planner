@@ -164,7 +164,7 @@ Planner.register({
       <div class="cal-body"></div>`;
     const q=s=>el.querySelector(s),body=q('.cal-body');
     const days=()=>Store.get('workoutdays',[]);
-    const fmt=(d,o)=>d.toLocaleDateString([],o);
+    const fmt=(d,o)=>Planner.df(o).format(d);
     const itemsOf=k=>idx[k]||[];
     const dots=k=>`<span class="cal-dots">${kindsOf(itemsOf(k)).map(c=>`<u class="${c}"></u>`).join('')}</span>`;
     const todayK=()=>key(new Date());
@@ -291,7 +291,10 @@ Planner.register({
       wireDetails(body.querySelector('.cal-det'),k);
     }
     function draw(){
-      if(idxYear!==cur.getFullYear()||!draw.fresh){idx=buildIndex(cur);idxYear=cur.getFullYear()}
+      // Rebuild the day index only when the year, the date or saved data changed (Store.rev), so tapping
+      // around a month with 500+ items stays instant.
+      const ik=cur.getFullYear()+'|'+key(new Date())+'|'+Store.rev;
+      if(idxYear!==ik){idx=buildIndex(cur);idxYear=ik}
       draw.fresh=false;
       const set=new Set(days());
       const segs=[...el.querySelectorAll('.cal-seg button')];
@@ -305,8 +308,6 @@ Planner.register({
       if(anim&&sw){const a=anim;anim='';const tgt=a.startsWith('cal-')?body:sw;tgt.classList.remove('cal-zin','cal-zout');void tgt.offsetWidth;tgt.classList.add(a);
         tgt.addEventListener('animationend',()=>tgt.classList.remove(a),{once:true})}
     }
-    // Item lists can change (a check-off, a new item), so rebuild the index on every draw except pure navigation
-    // within the same year, which the go() / swipe path marks as fresh.
     const go=n=>{cur=shift(cur,mode,n);adding=null;anim=n>0?'in-l':'in-r';draw.fresh=true;draw()};
     el.querySelectorAll('.cal-seg button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
     q('.cal-p').onclick=()=>go(-1);q('.cal-n').onclick=()=>go(1);
