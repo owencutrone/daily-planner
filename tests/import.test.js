@@ -197,5 +197,24 @@ const cat=x=>parseBlob(x,TODAY,[])[0].cat;
 // duplicates say which saved event matched
 {const r=parseBlob('Jets game jan 21',TODAY,[{id:1,title:'Jets game',date:'2027-01-21',start:'15:00'}])[0];
  if(r.status!=='dup'||!r.dupOf||r.dupOf.id!==1){fail++;console.log('FAIL dup info',r)}}
+// preview helpers: groups, Add all counts, events vs tasks, removed items
+{const {sectionOf,summarize,toItems,addLabel}=w.module.exports;
+ const chk=(name,ok)=>{if(!ok){fail++;console.log('FAIL preview',name)}};
+ const rows=parseBlob('jan 5 dentist\nmath test jan 7\nJets game jan 21\nsomething\njan 9 essay due\nmar 3',TODAY,[{id:1,title:'Jets game',date:'2027-01-21'}]);
+ const sec=rows.map(sectionOf);
+ chk('sections '+sec,JSON.stringify(sec)===JSON.stringify(['ready','ready','saved','nodate','ready','look']));
+ let s=summarize(rows);chk('counts',s.ready===3&&s.events===3&&s.tasks===0&&s.saved===1&&s.nodate===1&&s.look===1&&s.skipped===3);
+ chk('label '+addLabel(s),addLabel(s)==='Add all 3 events');
+ rows[4].cat='task';rows[0].removed=true;s=summarize(rows);
+ chk('label mixed '+addLabel(s),addLabel(s)==='Add all 2 (1 event, 1 task)'&&s.removed===1);
+ let it=toItems(rows,100);
+ chk('events',it.events.length===1&&it.events[0].title==='Math test'&&it.events[0].cat==='exam'&&/Exam/.test(it.events[0].notes));
+ chk('task due',it.tasks.length===1&&it.tasks[0].due==='2027-01-09T23:59'&&it.tasks[0].done===false);
+ rows[5].title='trip';chk('fixing a date-less title row makes it ready',sectionOf(rows[5])==='ready');
+ rows[3].date='2027-02-01';chk('picking a date for a no-date line makes it ready',sectionOf(rows[3])==='ready');
+ rows[2].include=true;rows[2].status='ok';chk('add anyway',sectionOf(rows[2])==='ready');
+ rows[1].start='14:30';rows[1].date='2027-01-10';it=toItems(rows,100);
+ chk('edits carry through and items sort by date',it.events.map(e=>e.date).join()==='2027-01-10,2027-01-21,2027-02-01,2027-03-03'&&it.events[0].start==='14:30');
+ rows.forEach(r=>r.removed=true);chk('nothing left',addLabel(summarize(rows))==='Nothing to add yet'&&!toItems(rows).events.length)}
 console.log(C.length+' cases, '+fail+' failed');
 process.exitCode=fail?1:0;

@@ -90,6 +90,16 @@ let n=0;const t=async(name,f)=>{try{await f();n++;console.log('ok  ',name)}catch
     const rows=await page.$$eval('#view .list li',l=>l.length);
     assert.equal(rows,8*60);assert.ok(first<rows,'everything drawn up front');
   });
+  await t('Events list draws as you scroll and editing keeps the form in place',async()=>{
+    await open('events');
+    const first=await page.$$eval('.ev-body li',l=>l.length);
+    assert.ok(first>5&&first<200,'rows drawn up front: '+first);
+    await page.click('.ev-body li .t');
+    await page.waitForFunction(()=>{const r=document.querySelector('.ev-f').getBoundingClientRect();return r.top>-50&&r.top<812},null,{timeout:5000}).catch(()=>{});
+    assert.equal(await page.$('.ev-body .lz-s'),null,'list still growing above the form');
+    const top=await page.$eval('.ev-f',f=>f.getBoundingClientRect().top);
+    assert.ok(top>-50&&top<812,'form not on screen: '+top);
+  });
   await t('Today caps a long overdue list behind a button',async()=>{
     await open('today');
     const over=await page.$$eval('.td-over li',l=>l.length);assert.equal(over,20);
